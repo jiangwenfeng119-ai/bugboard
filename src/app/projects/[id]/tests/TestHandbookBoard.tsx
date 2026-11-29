@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ImageLightbox } from "@/components/ImageLightbox";
 import { TestHandbookEmptyNote } from "./TestHandbookEmptyNote";
 import {
   buildTestBugPrefill,
@@ -149,8 +150,11 @@ export function TestHandbookBoard({
               {step.action ? <p>{step.action}</p> : null}
               <p>期望结果：{step.expected || "—"}</p>
               {step.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={step.imageUrl} alt="" />
+                <ImageLightbox
+                  src={step.imageUrl}
+                  alt={step.title}
+                  className="bb-test-shot"
+                />
               ) : (
                 <p className="bb-muted">还没有截图</p>
               )}
