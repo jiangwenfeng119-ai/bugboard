@@ -66,6 +66,7 @@ export function BugActions({
   currentPriority,
   waitCopy = "",
   retestNote = "",
+  brief = null,
 }: {
   bugId: number;
   status: BugStatus;
@@ -75,6 +76,12 @@ export function BugActions({
   currentPriority: Priority;
   waitCopy?: string;
   retestNote?: string;
+  brief?: {
+    classification: string;
+    stopped: string;
+    waiting: string;
+    read: string;
+  } | null;
 }) {
   const router = useRouter();
   const [active, setActive] = useState<ActiveAction | null>(null);
@@ -185,7 +192,29 @@ export function BugActions({
 
   const contextNotes = (
     <>
-      {waitCopy ? <p className="bb-next-note">{waitCopy}</p> : null}
+      {brief ? (
+        <dl className="bb-agent-brief">
+          <div>
+            <dt>归类</dt>
+            <dd>{brief.classification}</dd>
+          </div>
+          <div>
+            <dt>停在</dt>
+            <dd>{brief.stopped}</dd>
+          </div>
+          <div>
+            <dt>等人</dt>
+            <dd>{brief.waiting}</dd>
+          </div>
+          {brief.read ? (
+            <div>
+              <dt>读到了</dt>
+              <dd>{brief.read}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
+      {waitCopy && !brief ? <p className="bb-next-note">{waitCopy}</p> : null}
       {status === "awaiting_confirm" && retestNote ? (
         <div className="bb-next-note">
           <p className="bb-label">重测说明</p>
@@ -199,7 +228,7 @@ export function BugActions({
     return (
       <div>
         {contextNotes}
-        {waitCopy ? null : (
+        {waitCopy || brief ? null : (
           <p className="bb-muted" style={{ margin: 0 }}>
             {nextStepIdleCopy(status)}
           </p>
@@ -251,9 +280,11 @@ export function BugActions({
           {dangerActions.map(actionButton)}
         </div>
       ) : (
-        <p className="bb-muted">
-          这一步在等别人处理。你可以先看时间线；有可做的操作时会出现在这里。
-        </p>
+        brief ? null : (
+          <p className="bb-muted">
+            这一步在等别人处理。你可以先看时间线；有可做的操作时会出现在这里。
+          </p>
+        )
       )}
 
       {active ? (

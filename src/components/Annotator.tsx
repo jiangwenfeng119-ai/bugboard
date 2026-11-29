@@ -118,6 +118,48 @@ export function Annotator({
     if (canvas && image) paint(canvas, image, strokes, stroke);
   }
 
+  function undoStroke() {
+    clearTake();
+    setStrokes((prev) => {
+      const next = prev.slice(0, -1);
+      strokesRef.current = next;
+      if (next.length) queueTake();
+      return next;
+    });
+  }
+
+  const keyActions = useRef({ finish, cancel: onCancel, undo: undoStroke });
+  keyActions.current = {
+    finish,
+    cancel: () => {
+      clearTake();
+      onCancel();
+    },
+    undo: undoStroke,
+  };
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"));
+      if (event.key === "Escape") {
+        event.preventDefault();
+        keyActions.current.cancel();
+        return;
+      }
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void keyActions.current.finish();
+      } else if (event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        keyActions.current.undo();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   function onPointerUp() {
     const stroke = drawing.current;
     drawing.current = null;
@@ -161,12 +203,36 @@ export function Annotator({
           onPointerUp={onPointerUp}
         />
         <aside className="bb-cap-side">
-          <h2>{autoTake ? "圈一下" : "圈出问题"}</h2>
+          <h2>{autoTake ? "圈出这一帧" : "圈出问题"}</h2>
           <p className="bb-muted">
-            {autoTake
-              ? "画一笔，松手就收下这一帧，录屏不停。备注可以写，不写也行。Shift 画方框，Option 画椭圆。"
-              : "拖动自由画。按住 Shift 画方框，按住 Option 画椭圆。停半秒会把接近的框和圆拉直。"}
+            {autoTake ? "画一笔，松手就收下，录屏不停。备注可以不写。" : "画完点「用这张图」，这张图会放进报障。"}
           </p>
+          <ul className="bb-cap-keys">
+            <li>
+              <kbd className="bb-kbd">拖动</kbd>
+              自由画
+            </li>
+            <li>
+              <kbd className="bb-kbd">Shift</kbd>
+              按住画方框
+            </li>
+            <li>
+              <kbd className="bb-kbd">Option</kbd>
+              按住画椭圆
+            </li>
+            <li>
+              <kbd className="bb-kbd">Enter</kbd>
+              现在收下
+            </li>
+            <li>
+              <kbd className="bb-kbd">Esc</kbd>
+              取消，回到录屏
+            </li>
+            <li>
+              <kbd className="bb-kbd">Z</kbd>
+              撤销上一笔
+            </li>
+          </ul>
           <label className="bb-label" htmlFor="bb-cap-note">
             备注
           </label>
@@ -198,23 +264,9 @@ export function Annotator({
                 {speaking ? "停止" : "说一句"}
               </button>
             )}
-            <button
-              type="button"
-              className="bb-btn bb-btn-ghost"
-              onClick={() => {
-                clearTake();
-                let left = 0;
-                setStrokes((prev) => {
-                  const next = prev.slice(0, -1);
-                  strokesRef.current = next;
-                  left = next.length;
-                  return next;
-                });
-                if (left) queueTake();
-              }}
-              disabled={!strokes.length}
-            >
+            <button type="button" className="bb-btn bb-btn-ghost" onClick={undoStroke} disabled={!strokes.length}>
               撤销
+              <kbd className="bb-kbd">Z</kbd>
             </button>
           </div>
           <div className="bb-cap-actions">
@@ -227,6 +279,7 @@ export function Annotator({
               }}
             >
               取消
+              <kbd className="bb-kbd">Esc</kbd>
             </button>
             <button
               type="button"
@@ -235,6 +288,7 @@ export function Annotator({
               disabled={!ready || (autoTake && !strokes.length)}
             >
               {autoTake ? "现在收下" : "用这张图"}
+              <kbd className="bb-kbd">Enter</kbd>
             </button>
           </div>
         </aside>

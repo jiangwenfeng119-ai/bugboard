@@ -67,6 +67,8 @@ type DraftRow = {
   updated_at: string;
 };
 
+export const CAPTURE_DRAFT_LIMIT = 40;
+
 export type DraftUpdate = {
   id: number;
   title: string;
@@ -76,6 +78,8 @@ export type DraftUpdate = {
   question: string;
   status: DraftRow["status"];
   mergedIntoId?: number | null;
+  evidenceSec?: number | null;
+  confidence?: string;
 };
 
 function writeCaptureFile(sessionId: number, filename: string, buffer: Buffer) {
@@ -303,15 +307,20 @@ export function listCaptureSessions(identity: Identity, projectId: number) {
        ORDER BY s.id DESC`
     )
     .all(projectId) as (SessionRow & { open_count: number })[];
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    status: row.status,
-    openCount: row.open_count,
-    truncated: row.truncated === 1,
-    createdAt: row.created_at,
-    video: Boolean(row.video_path),
-  }));
+  return rows.map((row) => {
+    const settled = settleOrganize(row);
+    return {
+      id: settled.id,
+      title: settled.title,
+      status: settled.status,
+      openCount: row.open_count,
+      organizeStatus: settled.organize_status || "ready",
+      organizeDetail: settled.organize_detail || "",
+      truncated: settled.truncated === 1,
+      createdAt: settled.created_at,
+      video: Boolean(settled.video_path),
+    };
+  });
 }
 
 export function getCaptureSession(identity: Identity, sessionId: number) {
@@ -351,7 +360,7 @@ export function replaceCaptureDrafts(identity: Identity, sessionId: number, inco
   if (row.status !== "review") throw new Error("这次走查已经整理完");
   if (row.organize_status !== "organizing") throw new Error("这次整理已经结束");
   if (drafts.some((draft) => draft.status !== "draft")) throw new Error("人已经开始审核");
-  if (!incoming.length || incoming.length > 20) throw new Error("草稿数量无效");
+  if (!incoming.length || incoming.length > CAPTURE_DRAFT_LIMIT) throw new Error("草稿数量无效");
   const frames = new Map(drafts.filter((draft) => draft.frame_path).map((draft) => [draft.id, draft]));
   const usedFrames = new Set<number>();
   const next = incoming.map((item, index) => {
@@ -371,8 +380,33 @@ export function replaceCaptureDrafts(identity: Identity, sessionId: number, inco
       if (!frame || usedFrames.has(id)) throw new Error("截图无效");
       usedFrames.add(id);
     }
-    return { index, title, evidence, frame, body: (item.body || "").slice(0, 8000) };
+    return {
+      index,
+      title,
+      evidence,
+      frame,
+      body: (item.body || "").slice(0, 8000),
+      strokesJson: frame?.strokes_json || "[]",
+    };
   });
+  for (const frame of frames.values()) {
+    if (usedFrames.has(frame.id)) continue;
+    const evidence = parseBugEvidence({
+      quote: frame.quote,
+      steps: JSON.parse(frame.steps_json) as string[],
+      evidenceSec: frame.evidence_sec,
+      openQuestion: frame.question,
+      confidence: frame.confidence,
+    });
+    next.push({
+      index: next.length,
+      title: frame.title,
+      evidence,
+      frame,
+      body: frame.body,
+      strokesJson: frame.strokes_json || "[]",
+    });
+  }
   const t = nowIso();
   const db = getDb();
   db.transaction(() => {
@@ -382,7 +416,7 @@ export function replaceCaptureDrafts(identity: Identity, sessionId: number, inco
          session_id, sort_index, title, body, quote, steps_json, evidence_sec, confidence,
          question, strokes_json, status, frame_filename, frame_mime, frame_size, frame_path,
          created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 'draft', ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`
     );
     for (const item of next) {
       insert.run(
@@ -395,6 +429,7 @@ export function replaceCaptureDrafts(identity: Identity, sessionId: number, inco
         item.evidence.evidenceSec,
         item.evidence.confidence,
         item.evidence.openQuestion,
+        item.strokesJson,
         item.frame?.frame_filename ?? null,
         item.frame?.frame_mime ?? null,
         item.frame?.frame_size ?? null,
@@ -430,50 +465,106 @@ export function saveCaptureReview(identity: Identity, sessionId: number, updates
   const { row, drafts } = loadSession(identity, sessionId);
   if (row.status !== "review") throw new Error("这次走查已经整理完");
   if (row.organize_status === "organizing") throw new Error("本机 agent 还在整理");
+  if (!updates.length || updates.length > CAPTURE_DRAFT_LIMIT) throw new Error("草稿数量无效");
   const byId = new Map(drafts.map((draft) => [draft.id, draft]));
-  if (updates.length !== drafts.length) throw new Error("草稿不完整");
   const seen = new Set<number>();
+  const freshIds = new Set<number>();
   for (const update of updates) {
-    if (seen.has(update.id) || !byId.has(update.id)) throw new Error("草稿无效");
-    seen.add(update.id);
     if (!["draft", "kept", "discarded", "merged"].includes(update.status)) {
       throw new Error("草稿状态无效");
     }
     if (!update.title.trim() || update.title.trim().length > BUG_TITLE_MAX) {
       throw new Error("标题必填");
     }
-    if (update.status === "merged") {
-      const target = update.mergedIntoId == null ? null : byId.get(update.mergedIntoId);
-      if (!target || target.id === update.id) throw new Error("没有可并入的上一条");
+    if (update.id > 0) {
+      if (seen.has(update.id) || !byId.has(update.id)) throw new Error("草稿无效");
+      seen.add(update.id);
+    } else if (freshIds.has(update.id)) {
+      throw new Error("草稿无效");
+    } else {
+      freshIds.add(update.id);
+    }
+  }
+  if (seen.size !== byId.size) throw new Error("草稿不完整");
+  const knownIds = new Set(updates.filter((update) => update.id > 0).map((update) => update.id));
+  for (const update of updates) {
+    if (update.status !== "merged") continue;
+    const target = update.mergedIntoId;
+    if (target == null || target === update.id || (target > 0 && !knownIds.has(target))) {
+      throw new Error("没有可并入的上一条");
     }
   }
   const t = nowIso();
   const db = getDb();
   db.transaction(() => {
-    for (const update of updates) {
+    const idMap = new Map<number, number>();
+    for (const draft of drafts) idMap.set(draft.id, draft.id);
+    const insert = db.prepare(
+      `INSERT INTO capture_drafts (
+         session_id, sort_index, title, body, quote, steps_json, evidence_sec, confidence,
+         question, strokes_json, status, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?)`
+    );
+    updates.forEach((update, index) => {
+      if (update.id > 0) return;
+      const evidence = parseBugEvidence({
+        quote: update.quote,
+        steps: update.steps,
+        evidenceSec: update.evidenceSec,
+        openQuestion: update.question,
+        confidence: update.confidence,
+      });
+      const info = insert.run(
+        sessionId,
+        index,
+        update.title.trim(),
+        update.body || "",
+        evidence.quote,
+        JSON.stringify(evidence.steps),
+        evidence.evidenceSec,
+        evidence.confidence,
+        evidence.openQuestion,
+        update.status === "merged" ? "draft" : update.status,
+        t,
+        t
+      );
+      idMap.set(update.id, Number(info.lastInsertRowid));
+    });
+    const write = db.prepare(
+      `UPDATE capture_drafts
+       SET sort_index = ?, title = ?, body = ?, quote = ?, steps_json = ?, question = ?, status = ?,
+           merged_into_id = ?, updated_at = ?
+       WHERE id = ?`
+    );
+    updates.forEach((update, index) => {
+      const id = idMap.get(update.id);
+      if (!id) throw new Error("草稿无效");
+      const mergedTarget = update.status === "merged" ? idMap.get(update.mergedIntoId ?? 0) : null;
+      if (update.status === "merged" && !mergedTarget) throw new Error("没有可并入的上一条");
       const evidence = parseBugEvidence({
         quote: update.quote,
         steps: update.steps,
         openQuestion: update.question,
       });
-      db.prepare(
-        `UPDATE capture_drafts
-         SET title = ?, body = ?, quote = ?, steps_json = ?, question = ?, status = ?,
-             merged_into_id = ?, updated_at = ?
-         WHERE id = ?`
-      ).run(
+      write.run(
+        index,
         update.title.trim(),
         update.body || "",
         evidence.quote,
         JSON.stringify(evidence.steps),
         evidence.openQuestion,
         update.status,
-        update.status === "merged" ? update.mergedIntoId : null,
+        mergedTarget,
         t,
-        update.id
+        id
       );
-    }
-    moveMergedFrames(db, drafts, updates);
+    });
+    const rewritten = updates.map((update) => ({
+      ...update,
+      id: idMap.get(update.id) || update.id,
+      mergedIntoId: update.mergedIntoId == null ? null : idMap.get(update.mergedIntoId) ?? null,
+    }));
+    moveMergedFrames(db, drafts, rewritten);
     db.prepare("UPDATE capture_sessions SET updated_at = ? WHERE id = ?").run(t, sessionId);
   })();
   return getCaptureSession(identity, sessionId);

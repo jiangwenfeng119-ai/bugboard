@@ -90,6 +90,20 @@ export function IconCapture({ size = 16, className }: IconProps) {
   );
 }
 
+export function IconMap({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
+      <path
+        d="M2.2 3.5 5.6 2.2l4.8 1.7 3.4-1.2v9.8l-3.4 1.3-4.8-1.7-3.4 1.2V3.5Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M5.6 2.2v9.8M10.4 3.9v9.8" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
 export function IconChart({ size = 16, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>

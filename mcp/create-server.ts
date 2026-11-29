@@ -362,7 +362,7 @@ server.tool(
         })
       )
       .min(1)
-      .max(20),
+      .max(40),
   },
   async ({ projectId, sessionId, drafts }) => {
     try {

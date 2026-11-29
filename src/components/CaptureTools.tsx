@@ -6,6 +6,7 @@ import { Annotator } from "./Annotator";
 import { speechSupported, startLiveSpeech } from "./live-speech";
 import type { Stroke } from "@/lib/strokes";
 import type { Segment } from "@/lib/transcript";
+import { displayMediaOptions, surfaceName, type CaptureSurface } from "@/lib/capture-surface";
 
 const VIDEO_CAP = 48 * 1024 * 1024;
 
@@ -47,6 +48,8 @@ export function CaptureTools({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [said, setSaid] = useState<string[]>([]);
   const [marks, setMarks] = useState(0);
+  const [surfacePick, setSurfacePick] = useState(false);
+  const [surfaceLabel, setSurfaceLabel] = useState("");
   const speechRef = useRef<Speech | null>(null);
   const speechStop = useRef(false);
   const finalsRef = useRef("");
@@ -68,6 +71,8 @@ export function CaptureTools({
   const pendingRef = useRef<FormData | null>(null);
   const busyRef = useRef(false);
   const markingRef = useRef(false);
+  const displayRef = useRef<MediaStream | null>(null);
+  const previewRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -295,10 +300,10 @@ export function CaptureTools({
       setConfirmLeave(true);
       return;
     }
-    void startWalk();
+    setSurfacePick(true);
   }
 
-  async function startWalk() {
+  async function startWalk(surface: CaptureSurface) {
     setError("");
     setLanded("");
     setConfirmLeave(false);
@@ -307,10 +312,20 @@ export function CaptureTools({
     setHeld(false);
     pendingRef.current = null;
     try {
-      const display = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 15 },
-        audio: true,
-      });
+      setSurfacePick(false);
+      let display: MediaStream;
+      try {
+        display = await navigator.mediaDevices.getDisplayMedia(displayMediaOptions(surface));
+      } catch (caught) {
+        if (pickerCancelled(caught)) throw caught;
+        display = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 15, cursor: "always" } as MediaTrackConstraints,
+          audio: true,
+        });
+      }
+      displayRef.current = display;
+      const picked = display.getVideoTracks()[0]?.getSettings().displaySurface;
+      setSurfaceLabel(surfaceName(picked || surface));
       streamsRef.current = [display];
       let mic: MediaStream;
       try {
@@ -485,7 +500,40 @@ export function CaptureTools({
     }
   }
 
-  const hearing = speechNote || (heard || partial ? partial || "正在听写" : "还没听到话。截一张也会留下。");
+  const walkKeys = useRef({ togglePause, snap: snapWhileRecording, marking: false });
+  walkKeys.current = { togglePause, snap: snapWhileRecording, marking: Boolean(imageUrl) };
+
+  useEffect(() => {
+    if (recording !== "walk") return;
+    function onKey(event: KeyboardEvent) {
+      if (walkKeys.current.marking) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (event.key === " " || event.code === "Space") {
+        event.preventDefault();
+        walkKeys.current.togglePause();
+      } else if (event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        void walkKeys.current.snap();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [recording]);
+
+  useEffect(() => {
+    const video = previewRef.current;
+    const stream = displayRef.current;
+    if (!video || recording !== "walk" || !stream) return;
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+    return () => {
+      video.srcObject = null;
+    };
+  }, [recording, surfaceLabel]);
+
+  const hearing = speechNote || (heard || partial ? partial || "正在听写" : "还没听到话。按 C 也可以截一张。");
 
   const busyWalk = recording === "walk";
 
@@ -539,7 +587,29 @@ export function CaptureTools({
           </>
         )}
       </div>
-      {essentials ? null : <p className="bb-field-hint">圈图和语音写进这张单。</p>}
+      {recording === "walk" ? null : surfacePick ? (
+        <div className="bb-cap-walk">
+          <p className="bb-field-hint">选要录哪里。鼠标会留在画面里。看到问题按 C，截下那一帧并圈出来。</p>
+          <div className="bb-cap-actions">
+            <button type="button" className="bb-btn bb-btn-secondary" onClick={() => void startWalk("browser")}>
+              当前标签页
+            </button>
+            <button type="button" className="bb-btn bb-btn-secondary" onClick={() => void startWalk("window")}>
+              某个窗口
+            </button>
+            <button type="button" className="bb-btn bb-btn-secondary" onClick={() => void startWalk("monitor")}>
+              整个桌面
+            </button>
+            <button type="button" className="bb-btn bb-btn-ghost" onClick={() => setSurfacePick(false)}>
+              取消
+            </button>
+          </div>
+        </div>
+      ) : essentials ? (
+        <p className="bb-field-hint">录一段走查时先选当前标签页、某个窗口或整个桌面。按 C 截图并圈，空格暂停。</p>
+      ) : (
+        <p className="bb-field-hint">圈图和语音写进这张单。走查先选录当前标签页、某个窗口或整个桌面。</p>
+      )}
       {recording === "voice" ? (
         <p className="bb-cap-status" role="status">
           正在听 {formatClock(seconds)}。停止后写入这张单。
@@ -609,28 +679,34 @@ export function CaptureTools({
       ) : null}
       {recording === "walk" ? (
         <div className="bb-cap-bar" role="status">
+          <video ref={previewRef} className="bb-cap-live" muted playsInline aria-label="正在录的画面" />
           <span className={`bb-cap-dot${paused ? " is-paused" : ""}`} />
           <strong>{formatClock(seconds)}</strong>
           <span className="bb-cap-meter" aria-hidden>
             <span style={{ width: `${Math.round(level * 100)}%` }} />
           </span>
+          <span className="bb-cap-live-label">{surfaceLabel || "画面"}</span>
           <div className="bb-cap-heard">
             {said.map((line, index) => (
               <p key={`${index}-${line}`}>{line}</p>
             ))}
             {partial ? <p className="is-live">{partial}</p> : null}
             {!said.length && !partial ? <p className="is-live">{hearing}</p> : null}
-            <p className="bb-field-hint">说「不对，是……」会改刚才那句。圈一下收下这一帧，录屏不停。</p>
           </div>
-          <button type="button" className="bb-btn bb-btn-ghost" onClick={togglePause}>
-            {paused ? "继续" : "暂停"}
-          </button>
-          <button type="button" className="bb-btn bb-btn-ghost" onClick={() => void snapWhileRecording()} disabled={Boolean(imageUrl)}>
-            {marks ? `圈一下 · ${marks}` : "圈一下"}
-          </button>
-          <button type="button" className="bb-btn" onClick={() => void finishWalk(false)} disabled={busy}>
-            {busy ? "整理中…" : "完成"}
-          </button>
+          <div className="bb-cap-actions">
+            <button type="button" className="bb-btn bb-btn-ghost" onClick={togglePause}>
+              {paused ? "继续" : "暂停"}
+              <kbd className="bb-kbd">空格</kbd>
+            </button>
+            <button type="button" className="bb-btn bb-btn-ghost" onClick={() => void snapWhileRecording()} disabled={Boolean(imageUrl)}>
+              {marks ? `截图并圈 · ${marks}` : "截图并圈"}
+              <kbd className="bb-kbd">C</kbd>
+            </button>
+            <button type="button" className="bb-btn" onClick={() => void finishWalk(false)} disabled={busy}>
+              {busy ? "整理中…" : "完成"}
+            </button>
+          </div>
+          <p className="bb-cap-live-hint">鼠标留在画面里。按 C 截下这一帧并圈出问题，空格暂停。录屏不停。</p>
         </div>
       ) : held ? (
         <div className="bb-cap-walk">
@@ -645,7 +721,14 @@ export function CaptureTools({
         <div className="bb-cap-walk">
           <p className="bb-field-hint">走查会离开这张单，已写的标题、描述和附件不会带过去。</p>
           <div className="bb-cap-actions">
-            <button type="button" className="bb-btn" onClick={() => void startWalk()}>
+            <button
+              type="button"
+              className="bb-btn"
+              onClick={() => {
+                setConfirmLeave(false);
+                setSurfacePick(true);
+              }}
+            >
               继续录
             </button>
             <button type="button" className="bb-btn bb-btn-ghost" onClick={() => setConfirmLeave(false)}>
@@ -655,7 +738,7 @@ export function CaptureTools({
         </div>
       ) : essentials ? null : (
         <div className="bb-cap-walk">
-          <p className="bb-field-hint">边说边录屏幕。要标出一块，录的时候圈一下，这一帧会自己留下。</p>
+          <p className="bb-field-hint">边说边录屏幕。录的时候按 C 截下这一帧并圈出问题，空格暂停，录屏不停。</p>
           <div className="bb-cap-actions">
             <button type="button" className="bb-btn bb-btn-secondary" onClick={requestWalk} disabled={recording !== null}>
               录一段走查

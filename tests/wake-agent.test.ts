@@ -298,7 +298,7 @@ describe("wake agent launch", () => {
   });
 
   it("records an optimize diff and accepts the optimize event", async () => {
-    expect(optimizeWorkdir()).toMatch(/bugboard$/);
+    expect(path.basename(optimizeWorkdir()).toLowerCase()).toBe("bugboard");
     expect(
       interpretOptimizeGit({
         id: 4,

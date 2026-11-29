@@ -1,0 +1,18 @@
+---
+description: Bugboard 生产只跑在 Docker，主机 3080 不能给开发进程
+alwaysApply: true
+---
+
+# 生产在 Docker，3080 留给容器
+
+这台机器上的 Bugboard 生产是 `docker compose` 容器 `bugboard-bugboard-1`。主机 **3080** 映射容器内 3000。公网 `bugboard.zhaoxuntec.com` 由 nginx 转到 `host.docker.internal:3080`。数据在卷 `bugboard_bugboard-data`。
+
+开发进程不要监听 3080。`npm run dev`、`next dev`、本机 `node .next/standalone/server.js` 都用别的端口。开发默认是 3000。
+
+3080 被本机进程占住时，容器绑不上端口，公网会打到开发进程和另一份数据上。看页面、对一下界面，用 3000 或其他空闲端口，不要停容器，也不要抢 3080。
+
+发布生产：
+
+```bash
+docker compose up --build -d
+```

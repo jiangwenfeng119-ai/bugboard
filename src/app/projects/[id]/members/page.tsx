@@ -12,7 +12,7 @@ export default async function MembersPage({
   params: Promise<{ id: string }>;
 }) {
   const identity = await requireUser();
-  if (!isAdminRole(identity.role)) redirect(`/projects/${(await params).id}/bugs`);
+  if (!isAdminRole(identity.role)) redirect(`/projects/${(await params).id}/work`);
   const { id } = await params;
   const members = listMembers(identity, Number(id));
   const users = listUsers(identity);

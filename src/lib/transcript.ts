@@ -194,7 +194,18 @@ function applyFrame(seed: DraftSeed, frame: FrameMark) {
   seed.strokes = frame.strokes || [];
   const note = frame.note?.trim();
   if (!note) return;
-  const spoken = seed.spoken;
+  const noteQuote = polishUtterance(note);
+  const spoken = seed.spoken.trim();
+  const noteBare = noteQuote.replace(/[。！？.!?]$/u, "");
+  if (spoken) {
+    if (noteBare && !spoken.includes(noteBare)) {
+      const spokenBare = spoken.replace(/[。！？.!?]$/u, "");
+      seed.quote = ensurePeriod(`${spokenBare}。${noteBare}`);
+      seed.title = clipTitle(spoken);
+      seed.body = spokenBody(seed.quote, spoken, seed.steps, seed.question);
+    }
+    return;
+  }
   const quote = polishUtterance(note);
   const steps = stepsFrom(quote);
   const bare = quote.replace(/[。！？.!?]$/u, "");

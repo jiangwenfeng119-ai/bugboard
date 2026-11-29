@@ -1,5 +1,10 @@
 import { getDb, nowIso } from "./db";
 import {
+  CONFIRMED_HEADING,
+  RELEASED_HEADING,
+  appendHandbookEntries,
+} from "./handbook-memory";
+import {
   emptyHandbook,
   type HandbookConclusion,
   type HandbookDecision,
@@ -128,6 +133,32 @@ export function updateHandbook(
     )
     .run(projectId, next.usage, next.boundaries, next.release_notes, nowIso());
   return getHandbook(projectId);
+}
+
+export function appendProjectMemory(
+  projectId: number,
+  section: "usage" | "release_notes",
+  entries: { key: string; line: string }[]
+) {
+  if (entries.length === 0) return;
+  const current = getHandbook(projectId);
+  const heading = section === "usage" ? CONFIRMED_HEADING : RELEASED_HEADING;
+  const max = SECTION_LIMITS[section].max;
+  const next = appendHandbookEntries(current[section], heading, entries, max);
+  if (next === current[section].trim()) return;
+  const usage = section === "usage" ? next : current.usage;
+  const releaseNotes = section === "release_notes" ? next : current.release_notes;
+  getDb()
+    .prepare(
+      `INSERT INTO project_handbooks (project_id, usage, boundaries, release_notes, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(project_id) DO UPDATE SET
+         usage = excluded.usage,
+         boundaries = excluded.boundaries,
+         release_notes = excluded.release_notes,
+         updated_at = excluded.updated_at`
+    )
+    .run(projectId, usage, current.boundaries, releaseNotes, nowIso());
 }
 
 export function recordProductDecision(input: DecisionInsert) {

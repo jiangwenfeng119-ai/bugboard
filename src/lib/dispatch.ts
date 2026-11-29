@@ -962,10 +962,13 @@ export function buildOrganizePrompt(project: ProjectRow, sessionId: number) {
     `项目 id=${project.id}，走查 id=${sessionId}。`,
     "不要创建报障，不要调用 create_bug，不要修改代码，不要看整段录像。",
     "先 get_capture 读转写、圈选和已有截图。规则草稿只是按停顿切开的初稿，以转写为准重新拆。",
-    "一条草稿只写一个故障。用 replace_capture_drafts 写回标题、原话 quote、步骤 steps、时间点 evidenceSec。",
-    "没把握时 confidence 用 low，并在 question 里写要人确认的那一句。截图沿用原来的 frameDraftId，不要新造图片。",
+    "一次走查里常有很多个问题。一个问题一条草稿，最多 40 条。同一段话里有两个现象，就拆成两条。",
+    "用 replace_capture_drafts 写回标题、原话 quote、步骤 steps、时间点 evidenceSec。原话用这个人说的话，圈图备注不要替换原话。",
+    "每张截图都要挂上，frameDraftId 用 get_capture 里已有截图的草稿 id，挂到它标出的那一个问题上。对不上任何一句话，就单独成一条。不要漏掉截图，也不要新造图片。",
+    "截图里看得到鼠标。圈选和鼠标停的位置就是这一下操作，和同一时间附近的原话合成一个问题。不要把整段录屏收成一条报障。",
+    "没把握时 confidence 用 low，并在 question 里写要人确认的那一句。",
     glossary,
-    "写完草稿就停。人会在走查页上留下、丢掉或补充，完成审核后才会进入待处理。",
+    "写完草稿就停。人会逐条留下或丢掉。完成审核后，每条留下的各成一张待处理报障，然后才开始做。",
   ]
     .filter(Boolean)
     .join("\n");

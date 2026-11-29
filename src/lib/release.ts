@@ -8,6 +8,8 @@ import {
   linkChangesToRelease,
   listChanges,
 } from "./project-changes";
+import { appendProjectMemory } from "./handbook";
+import { releasedMemoryLine } from "./handbook-memory";
 import { transitionBug } from "./services";
 import type { Identity, ReleaseResult, ReleaseTrigger } from "./types";
 
@@ -79,11 +81,36 @@ export function markReleased(
         transitionBug(identity, id, "release_fixes", "已随发布进入待确认");
       }
     }
+    rememberRelease(projectId, advancing);
     linkChangesToRelease(projectId, advancing, row.id, !explicit);
     closeRunningRelease(projectId, input.dispatchId, "sent", short ? `已发布 ${short}` : "已发布");
     return { release: row, bugIds: advancing };
   })();
   return done;
+}
+
+function rememberRelease(projectId: number, bugIds: number[]) {
+  if (bugIds.length === 0) return;
+  const marks = bugIds.map(() => "?").join(",");
+  const rows = getDb()
+    .prepare(`SELECT id, public_id, title FROM bugs WHERE id IN (${marks})`)
+    .all(...bugIds) as { id: number; public_id: string; title: string }[];
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const at = nowIso();
+  appendProjectMemory(
+    projectId,
+    "release_notes",
+    bugIds.flatMap((id) => {
+      const row = byId.get(id);
+      if (!row) return [];
+      return [
+        {
+          key: row.public_id,
+          line: releasedMemoryLine({ at, publicId: row.public_id, title: row.title }),
+        },
+      ];
+    })
+  );
 }
 
 const SHIPPED_BUG_STATUS = new Set([

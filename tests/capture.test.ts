@@ -377,6 +377,91 @@ describe("capture sessions", () => {
       /已经开始审核/
     );
   });
+
+  it("keeps a screenshot the agent did not attach, and a sentence the reviewer splits off", async () => {
+    const services = await import("../src/lib/services");
+    const captures = await import("../src/lib/captures");
+    const { getDb } = await import("../src/lib/db");
+    const admin = await services.setupAdmin("admin", "secret1");
+    const identity = {
+      kind: "user" as const,
+      userId: admin.id,
+      role: "superadmin" as const,
+      username: admin.username,
+    };
+    const project = services.createProject(identity, { name: "柜台", description: "" });
+    const session = captures.createCaptureSession(identity, project.id, {
+      transcript: [
+        { start: 0, end: 1, text: "点保存没有反应" },
+        { start: 4, end: 5, text: "刷新后列表还是旧的" },
+      ],
+      frames: [
+        {
+          t: 0.4,
+          note: "",
+          filename: "保存.png",
+          mime: "image/png",
+          buffer: Buffer.from("png-a"),
+          strokes: [{ tool: "rect", points: [{ x: 0.1, y: 0.1 }, { x: 0.4, y: 0.4 }] }],
+        },
+        {
+          t: 4.2,
+          note: "这一行是旧的",
+          filename: "列表.png",
+          mime: "image/png",
+          buffer: Buffer.from("png-b"),
+          strokes: [{ tool: "ellipse", points: [{ x: 0.2, y: 0.2 }, { x: 0.5, y: 0.5 }] }],
+        },
+      ],
+    });
+    const framed = session.drafts.filter((draft) => draft.frameUrl);
+    expect(framed).toHaveLength(2);
+    getDb()
+      .prepare("UPDATE capture_sessions SET organize_status = 'organizing' WHERE id = ?")
+      .run(session.id);
+    const replaced = captures.replaceCaptureDrafts(identity, session.id, [
+      {
+        title: "保存没有反应",
+        quote: "点保存没有反应",
+        evidenceSec: 0,
+        frameDraftId: framed[0]?.id,
+      },
+    ]);
+    expect(replaced.drafts).toHaveLength(2);
+    expect(replaced.drafts[0]?.strokes).toHaveLength(1);
+    expect(replaced.drafts[1]?.frameUrl).toBeTruthy();
+    expect(replaced.drafts[1]?.quote).toContain("列表");
+    expect(replaced.drafts[1]?.strokes).toHaveLength(1);
+
+    const review = captures.createCaptureSession(identity, project.id, {
+      transcript: [{ start: 0, end: 2, text: "点保存没有反应，刷新后列表还是旧的" }],
+    });
+    const origin = review.drafts[0];
+    const saved = captures.saveCaptureReview(identity, review.id, [
+      {
+        id: origin.id,
+        title: "点保存没有反应",
+        body: origin.body,
+        quote: "点保存没有反应。",
+        steps: origin.steps,
+        question: origin.question,
+        status: "draft",
+      },
+      {
+        id: -1,
+        title: "列表还是旧的",
+        body: "",
+        quote: "刷新后列表还是旧的。",
+        steps: [],
+        question: "",
+        status: "draft",
+        evidenceSec: origin.evidenceSec,
+      },
+    ]);
+    expect(saved.drafts.map((draft) => draft.title)).toEqual(["点保存没有反应", "列表还是旧的"]);
+    expect(saved.drafts[1]?.id).toBeGreaterThan(0);
+    expect(saved.drafts[1]?.evidenceSec).toBe(origin.evidenceSec);
+  });
 });
 
 function boxStroke(): Stroke {

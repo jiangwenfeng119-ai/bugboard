@@ -87,7 +87,7 @@ export function CreateProjectForm() {
     setOpen(false);
     reset();
     if (projectId) {
-      router.push(`/projects/${projectId}/bugs`);
+      router.push(`/projects/${projectId}/work`);
     }
     router.refresh();
   }

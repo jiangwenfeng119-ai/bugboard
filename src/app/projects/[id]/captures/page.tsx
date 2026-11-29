@@ -31,7 +31,7 @@ export default async function CapturesPage({
               <Link href={`/projects/${projectId}/captures/${session.id}`} className="bb-card bb-cap-session">
                 <strong>{session.title}</strong>
                 <span className="bb-muted">
-                  {session.status === "review" ? `${session.openCount} 条待看` : "已整理"}
+                  {sessionLine(session)}
                   {" · "}
                   {formatDateTime(session.createdAt)}
                   {session.truncated ? " · 录像已截断" : ""}
@@ -43,4 +43,16 @@ export default async function CapturesPage({
       )}
     </div>
   );
+}
+
+function sessionLine(session: {
+  status: string;
+  openCount: number;
+  organizeStatus: string;
+}) {
+  if (session.status !== "review") return "已整理";
+  if (session.organizeStatus === "organizing" || session.organizeStatus === "idle") return "分析中 · 走查已保存";
+  if (session.organizeStatus === "failed") return "分析未完成 · 走查已保存";
+  if (session.organizeStatus === "skipped") return `未分析 · ${session.openCount} 条待看`;
+  return `${session.openCount} 条待看`;
 }

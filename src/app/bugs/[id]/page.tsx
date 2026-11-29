@@ -22,6 +22,7 @@ import {
 } from "@/lib/services";
 import { STATUS_LABEL } from "@/lib/types";
 import { WakeBugButton } from "@/components/AgentDispatch";
+import { agentBrief } from "@/lib/agent-brief";
 import { bugAwaitingAgent, latestDispatch, projectWakeEnabled } from "@/lib/dispatch";
 import { AskBeforeReport } from "@/app/projects/[id]/bugs/AskBeforeReport";
 import { BugActions } from "./BugActions";
@@ -205,8 +206,17 @@ export default async function BugDetailPage({
   const canSupplement = canAddSupplement(identity, bug);
   const canHandleBugs = isProjectAdmin(identity, bug.project_id);
   const isAdmin = isAdminRole(identity.role);
-  const wakeLatest = isAdmin ? latestDispatch(bug.id) : null;
+  const dispatchLatest = latestDispatch(bug.id);
+  const wakeLatest = isAdmin ? dispatchLatest : null;
   const wakeEnabled = isAdmin && projectWakeEnabled(bug.project_id);
+  const brief = agentBrief({
+    status: bug.status,
+    productManager: project.product_manager,
+    dispatch: dispatchLatest
+      ? { status: dispatchLatest.status, detail: dispatchLatest.detail }
+      : null,
+    events,
+  });
 
   return (
     <AppShell
@@ -262,6 +272,7 @@ export default async function BugDetailPage({
               retestNote={
                 bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""
               }
+              brief={brief}
             />
           </div>
           <div className="bb-card bb-section-card">

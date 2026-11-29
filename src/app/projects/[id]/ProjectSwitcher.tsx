@@ -16,7 +16,7 @@ export function ProjectSwitcher({
       style={{ maxWidth: 280 }}
       value={currentId}
       aria-label="切换项目"
-      onChange={(e) => router.push(`/projects/${e.target.value}/bugs`)}
+      onChange={(e) => router.push(`/projects/${e.target.value}/work`)}
     >
       {projects.map((p) => (
         <option key={p.id} value={p.id}>

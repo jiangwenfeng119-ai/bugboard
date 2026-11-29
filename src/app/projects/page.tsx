@@ -97,7 +97,7 @@ export default async function ProjectsPage({
             项目
           </h1>
           <p className="bb-muted" style={{ margin: "0.4rem 0 0" }}>
-            进入项目即打开报障列表
+            进入项目即打开工作
           </p>
         </div>
         <div className="bb-page-head-actions">
@@ -135,7 +135,7 @@ export default async function ProjectsPage({
               readyToRelease: 0,
               open: 0,
             };
-            const bugsHref = `/projects/${p.id}/bugs`;
+            const bugsHref = `/projects/${p.id}/work`;
             const logoSrc = p.logo_path ? projectLogoSrc(p.id, p.updated_at) : "";
             return (
               <div
@@ -204,7 +204,7 @@ export default async function ProjectsPage({
                   <code className="bb-slug" title={p.code}>
                     {p.code}
                   </code>
-                  <Link href={`/projects/${p.id}/bugs`} className="bb-enter-link">
+                  <Link href={`/projects/${p.id}/work`} className="bb-enter-link">
                     进入 <IconArrowRight size={14} />
                   </Link>
                 </div>
