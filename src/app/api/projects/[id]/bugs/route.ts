@@ -53,13 +53,22 @@ export async function POST(
     let bodyText: string | undefined;
     let priority: Priority | undefined;
     let evidence: BugEvidenceInput | undefined;
+    let testStepId: number | undefined;
     let files: { filename: string; mime: string; buffer: Buffer }[] = [];
+
+    const readStepId = (raw: unknown) => {
+      if (raw == null || raw === "") return;
+      const stepId = typeof raw === "number" ? raw : Number(raw);
+      if (!Number.isInteger(stepId) || stepId <= 0) throw new Error("这一步已经没有了");
+      testStepId = stepId;
+    };
 
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       title = String(form.get("title") || "");
       bodyText = String(form.get("body") || "") || undefined;
       priority = (String(form.get("priority") || "p2") as Priority) || "p2";
+      readStepId(form.get("stepId"));
       const record: Record<string, unknown> = {};
       for (const key of [
         "quote",
@@ -90,17 +99,22 @@ export async function POST(
       bodyText = body.body;
       priority = body.priority;
       evidence = evidenceInput(body);
+      readStepId(body.stepId);
     }
 
     const parsedEvidence = evidence ? parseBugEvidence(evidence) : undefined;
     assertUploadsReady(files, parsedEvidence?.attachmentIds.length || 0);
-    const bug = createBug(identity, {
-      projectId: Number(id),
-      title,
-      body: bodyText,
-      priority,
-      evidence,
-    });
+    const bug = createBug(
+      identity,
+      {
+        projectId: Number(id),
+        title,
+        body: bodyText,
+        priority,
+        evidence,
+      },
+      testStepId == null ? undefined : { testStepId }
+    );
     for (const f of files) {
       saveUploadedFile({
         ownerType: "bug",

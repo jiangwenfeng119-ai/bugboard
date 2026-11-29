@@ -94,7 +94,7 @@ API Key 只有 `user` 和 `admin`。用户级必须至少绑定一个项目。�
 | 方法 | 路径 | 谁 | 说明 |
 |------|------|----|------|
 | `GET` | `/api/projects/[id]/bugs` | 能看该项目的人 | 列表。查询 `status`、`priority`、`q`、`reporter`、`sort`、`dir` |
-| `POST` | `/api/projects/[id]/bugs` | 能看该项目的人 | 创建。JSON 或 `multipart/form-data`。`title` 必填，`priority` 缺省 `p2`。可带正文、原话、步骤、圈选和 `attachmentIds`，或直接上传 `files`。标题最长 200 字，正文最长 20000 字 |
+| `POST` | `/api/projects/[id]/bugs` | 能看该项目的人 | 创建。JSON 或 `multipart/form-data`。`title` 必填，`priority` 缺省 `p2`。可带正文、原话、步骤、圈选和 `attachmentIds`，或直接上传 `files`。标题最长 200 字，正文最长 20000 字。可选 `stepId`：把这张新单挂到当前登录用户自己的测试步骤上。步骤不在本项目、调用者不是登录用户、这一步不是不通过、或已经挂过，整次创建拒绝，不产生报障。文案分别是「这一步已经没有了」「只有登录用户能把报障挂到测试步骤上」「这一步现在不是不通过」「这一步已经挂了报障」 |
 | `GET` | `/api/bugs/[id]` | 能看该项目的人 | 详情、时间线、附件、当前允许的动作。能补充说明时，`actions` 里含 `add_supplement` |
 | `PATCH` | `/api/bugs/[id]` | 项目管理员 | 正文只认 `priority`（`p1` / `p2` / `p3`）。别的字段返回「无有效字段」 |
 | `DELETE` | `/api/bugs/[id]` | 超级管理员 | 删除该报障、附件和流转 |
@@ -106,6 +106,26 @@ API Key 只有 `user` 和 `admin`。用户级必须至少绑定一个项目。�
 | `POST` | `/api/projects/[id]/uploads` | 能看该项目的人 | 暂存文件，供创建报障时用 `attachmentIds` 引用。网页上限 50MB；MCP `stage_attachment` 在调用前把上限收成 8MB |
 | `POST` | `/api/bugs/[id]/wake` | 账号管理员 | 手动分派去修理。只接受待处理，或上一条流转是从待产品经理确认到修复中。不受一分钟自动去重限制 |
 | `POST` | `/api/projects/[id]/transcribe` | 能看该项目的人 | 表单字段 `file`，不超过 50MB。配齐 `ASR_BASE_URL` 与 `ASR_API_KEY` 时转写；否则 `{ available: false }` |
+
+### 测试手册
+
+勾选按登录用户分开。接口不返回别人的结果。API Key 调用 `GET` 时 `results` 为空，步骤上的 `result` 也是空的。改流程和步骤要项目管理员。
+
+| 方法 | 路径 | 谁 | 说明 |
+|------|------|----|------|
+| `GET` | `/api/projects/[id]/tests` | 能看该项目的人 | 流程、步骤，以及当前登录用户自己的结果。步骤含 `changedAfterCheck` |
+| `POST` | `/api/projects/[id]/test-flows` | 项目管理员 | 正文 `{ title }`。标题 1–80 字 |
+| `PATCH` | `/api/projects/[id]/test-flows/[flowId]` | 项目管理员 | 改标题 |
+| `DELETE` | `/api/projects/[id]/test-flows/[flowId]` | 项目管理员 | 删除流程、其步骤和勾选。已开出的报障留下 |
+| `POST` | `/api/projects/[id]/test-flows/reorder` | 项目管理员 | 正文 `{ ids }`，必须是该项目全部流程 id 的一个排列 |
+| `POST` | `/api/projects/[id]/test-flows/[flowId]/steps` | 项目管理员 | 正文含 `title`、`surface`（`app` 或 `pc`）。`accountLabel`、`action`、`expected` 可空 |
+| `POST` | `/api/projects/[id]/test-flows/[flowId]/steps/reorder` | 项目管理员 | 正文 `{ ids }`，必须是该流程全部步骤 id 的一个排列。调序不把 `changedAfterCheck` 变成真 |
+| `PATCH` | `/api/projects/[id]/test-steps/[stepId]` | 项目管理员 | 只更新传入的字段 |
+| `DELETE` | `/api/projects/[id]/test-steps/[stepId]` | 项目管理员 | 删除步骤和全部勾选。已开出的报障留下 |
+| `GET` | `/api/projects/[id]/test-steps/[stepId]/image` | 能看该项目的人 | 读取这一步的截图 |
+| `POST` | `/api/projects/[id]/test-steps/[stepId]/image` | 项目管理员 | 表单字段 `file`。png、jpg、jpeg、webp、gif，单张 50MB。再传一张则替换 |
+| `DELETE` | `/api/projects/[id]/test-steps/[stepId]/image` | 项目管理员 | 去掉截图 |
+| `PUT` | `/api/projects/[id]/test-steps/[stepId]/result` | 登录用户 | 正文 `{ status, actual }`。`status` 为 `untested`、`pass` 或 `fail`。`actual` 省略则不改；空字符串清空。API Key 得到「只有登录用户能保存测试结果」 |
 
 ### 走查
 

@@ -21,6 +21,7 @@ import {
   verifyPassword,
 } from "./auth";
 import { captureFilePathsForProject } from "./captures";
+import { assertTestStepLink, testStepImagePaths, writeTestStepLink } from "./test-handbook";
 import { parseBugEvidence, type BugEvidenceInput } from "./evidence";
 import {
   canAccessProject,
@@ -264,6 +265,7 @@ export function deleteProject(identity: Identity, projectId: number) {
       )
       .all(projectId, projectId, projectId, projectId) as { storage_path: string }[];
     files.push(...captureFilePathsForProject(projectId));
+    files.push(...testStepImagePaths(projectId));
     db.prepare(
       `DELETE FROM attachments
        WHERE (owner_type = 'bug' AND owner_id IN (SELECT id FROM bugs WHERE project_id = ?))
@@ -647,9 +649,12 @@ export function createBug(
     evidence?: BugEvidenceInput;
     wakeSource?: WakeSource;
   },
-  options?: { deferWake?: boolean }
+  options?: { deferWake?: boolean; testStepId?: number }
 ) {
   getProject(identity, data.projectId);
+  if (options?.testStepId != null) {
+    assertTestStepLink(identity, data.projectId, options.testStepId);
+  }
   const title = data.title.trim();
   if (!title) throw new Error("标题必填");
   if (title.length > BUG_TITLE_MAX) throw new Error(`标题不能超过 ${BUG_TITLE_MAX} 字`);
@@ -725,6 +730,9 @@ export function createBug(
     getDb()
       .prepare("UPDATE projects SET updated_at = ? WHERE id = ?")
       .run(t, data.projectId);
+    if (options?.testStepId != null) {
+      writeTestStepLink(identity, data.projectId, options.testStepId, id);
+    }
     return id;
   });
   let bugId = 0;

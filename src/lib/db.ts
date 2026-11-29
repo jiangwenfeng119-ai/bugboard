@@ -181,6 +181,46 @@ CREATE TABLE IF NOT EXISTS project_decisions (
 
 CREATE INDEX IF NOT EXISTS idx_project_decisions_project ON project_decisions(project_id, id);
 
+CREATE TABLE IF NOT EXISTS test_flows (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS test_steps (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  flow_id INTEGER NOT NULL REFERENCES test_flows(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  surface TEXT NOT NULL CHECK(surface IN ('app','pc')),
+  account_label TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL DEFAULT '',
+  expected TEXT NOT NULL DEFAULT '',
+  image_path TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL,
+  content_updated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS test_results (
+  id INTEGER PRIMARY KEY,
+  step_id INTEGER NOT NULL REFERENCES test_steps(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK(status IN ('untested','pass','fail')) DEFAULT 'untested',
+  actual TEXT NOT NULL DEFAULT '',
+  bug_id INTEGER REFERENCES bugs(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(step_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_test_flows_project ON test_flows(project_id, position);
+CREATE INDEX IF NOT EXISTS idx_test_steps_flow ON test_steps(flow_id, position);
+CREATE INDEX IF NOT EXISTS idx_test_results_user ON test_results(user_id, step_id);
+
 CREATE TABLE IF NOT EXISTS project_dispatch (
   project_id INTEGER PRIMARY KEY,
   webhook_url TEXT NOT NULL DEFAULT '',

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconCapture, IconChanges, IconChart, IconPencil, IconTicket, IconUsers } from "@/components/Icons";
+import { IconCapture, IconChanges, IconChart, IconCircleCheck, IconPencil, IconTicket, IconUsers } from "@/components/Icons";
 
 export function ProjectTabs({
   projectId,
@@ -19,6 +19,12 @@ export function ProjectTabs({
       label: "报障",
       icon: <IconTicket size={15} />,
       match: (p: string) => p.startsWith(`${base}/bugs`),
+    },
+    {
+      href: `${base}/tests`,
+      label: "测试",
+      icon: <IconCircleCheck size={15} />,
+      match: (p: string) => p.startsWith(`${base}/tests`),
     },
     {
       href: `${base}/captures`,

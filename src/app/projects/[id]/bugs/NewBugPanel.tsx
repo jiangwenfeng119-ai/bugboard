@@ -10,6 +10,7 @@ import {
 } from "@/components/AttachmentComposer";
 import { CaptureTools } from "@/components/CaptureTools";
 import { BUG_BODY_TEMPLATE, bugBodyUntouched } from "@/lib/bug-body";
+import { TEST_BUG_PREFILL_KEY, type TestBugPrefill } from "@/lib/test-handbook-prefill";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "@/lib/limits";
 import type { Stroke } from "@/lib/strokes";
 import { PRIORITY_HINT, PRIORITY_LABEL, type Priority } from "@/lib/types";
@@ -40,11 +41,26 @@ export function NewBugPanel({
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [confidence, setConfidence] = useState("");
   const [openQuestion, setOpenQuestion] = useState("");
+  const [stepId, setStepId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    const raw = sessionStorage.getItem(TEST_BUG_PREFILL_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(TEST_BUG_PREFILL_KEY);
+    try {
+      const parsed = JSON.parse(raw) as TestBugPrefill;
+      if (!parsed.stepId || !parsed.title || !parsed.body) return;
+      setTitle(parsed.title);
+      setBody(parsed.body);
+      setPriority("p2");
+      setStepId(parsed.stepId);
+      setOpen(true);
+    } catch {
+      // 坏掉的预填直接丢掉，仍从空白新建报障开始。
+    }
   }, []);
 
   function resetDraft() {
@@ -64,6 +80,7 @@ export function NewBugPanel({
     setConfidence("");
     setOpenQuestion("");
     setError("");
+    setStepId(null);
   }
 
   function addCapturedFile(file: File) {
@@ -124,6 +141,7 @@ export function NewBugPanel({
       form.set("title", title);
       form.set("body", body);
       form.set("priority", priority);
+      if (stepId != null) form.set("stepId", String(stepId));
       form.set("quote", quote);
       form.set("steps", JSON.stringify(steps));
       form.set("strokes", JSON.stringify(strokes));
