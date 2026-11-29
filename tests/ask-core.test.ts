@@ -110,6 +110,10 @@ describe("ask core", () => {
     expect(prompt).toContain("第一段必须先回答用户的问题");
     expect(prompt).toContain("不要用「这需要报障」开头");
     expect(prompt).toContain("代码里现在怎么判断");
+    expect(prompt).toContain("能够…吗");
+    expect(prompt).toContain("是否能");
+    expect(prompt).toContain("有没有…");
+    expect(prompt).toContain("希望在…");
     expect(prompt).toContain("日志检索");
     expect(prompt).toContain("没有把握");
     expect(prompt).toContain("优先级：");
@@ -127,7 +131,7 @@ describe("ask core", () => {
       featureMap: "手册：/manual，src/app/manual/page.tsx",
     });
     expect(prompt).toContain("src/app/manual/page.tsx");
-    expect(prompt).toContain("「汇总」页最下面");
+    expect(prompt).toContain("「地图」页");
     expect(prompt).toContain("不要再搜索仓库");
     expect(prompt).toContain("当前还没有生成");
     const withGraph = buildAskPrompt({
@@ -149,7 +153,7 @@ describe("ask core", () => {
       notes: "",
       question: "功能地图在哪",
     });
-    expect(missing).toContain("「汇总」页最下面，当前还没有整理好");
+    expect(missing).toContain("「地图」页，当前还没有整理好");
   });
 
   it("leaves the ask prompt unchanged until a handbook section or decision exists", () => {

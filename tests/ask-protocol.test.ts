@@ -19,6 +19,8 @@ import {
   headingLabels,
   phraseLabels,
   screenLines,
+  withFilingAdvice,
+  asksBehaviorConfirm,
 } from "../scripts/ask-protocol.mjs";
 
 describe("ask protocol", () => {
@@ -532,7 +534,7 @@ describe("ask protocol", () => {
     expect(fromMap).toContain("侧边栏「会员积分」（/points）");
     expect(
       draftAskAnswer({ question: "功能地图在哪里", documents: "", hits: [] })
-    ).toContain("「汇总」页最下面");
+    ).toContain("「地图」页");
   });
 
   it("answers whether an option exists instead of asking the reporter to file first", () => {
@@ -725,6 +727,45 @@ describe("ask protocol", () => {
     expect(answer).not.toContain("这需要报障");
     expect(answer).not.toContain("现在没有。这是新功能");
     expect(chooseAskPath({ question, tableAnswer: answer })).toBe("deep");
+    const premature = withFilingAdvice(
+      question,
+      "这需要报障。请写清：在采购做了什么、实际怎样。\n应用里能看到「采购」\n判断：建议报障",
+    );
+    expect(premature.startsWith("这需要报障")).toBe(false);
+    expect(premature).toContain("判断：没有把握");
+    expect(premature).toContain("核对现在有没有");
+  });
+
+  it("rewrites premature filing for behavior, hope, and 能够 questions", () => {
+    const behavior = "如果0成本商品进行调拨是不是不会成功";
+    expect(asksBehaviorConfirm(behavior)).toBe(true);
+    const behaviorAnswer = withFilingAdvice(
+      behavior,
+      "这需要报障。请写清：在调拨做了什么、实际怎样。\n应用里能看到「调拨」\n判断：建议报障",
+    );
+    expect(behaviorAnswer.startsWith("这需要报障")).toBe(false);
+    expect(behaviorAnswer).toContain("判断：没有把握");
+    expect(behaviorAnswer).toContain("核对现在会怎样");
+
+    expect(asksBehaviorConfirm("怎么样才算盘盈呢")).toBe(true);
+
+    const able = "寄卖能够进行来源修改吗";
+    expect(asksCapability(able)).toBe(true);
+    expect(
+      withFilingAdvice(able, "这需要报障。请写清：在寄卖做了什么、实际怎样。\n应用里能看到「寄卖」\n判断：建议报障"),
+    ).toContain("判断：没有把握");
+
+    expect(asksCapability("问答ai是否能看到历史保障单")).toBe(true);
+    expect(asksCapability("目前系统有这个功能吗")).toBe(true);
+
+    const hope = "希望在问问项目助理里按功能查出相关的历史报障";
+    const hopeAnswer = withFilingAdvice(
+      hope,
+      "这需要报障。请写清：在问问项目助理做了什么、实际怎样。\n应用里能看到「问问项目助理」\n判断：建议报障",
+    );
+    expect(hopeAnswer.startsWith("现在没有。这是新功能")).toBe(true);
+    expect(hopeAnswer).toContain("判断：建议报障");
+    expect(hopeAnswer).not.toContain("这需要报障");
   });
 
   it("drops an answer that only repeats the ask prompt", () => {

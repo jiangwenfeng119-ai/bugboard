@@ -292,7 +292,7 @@ export function looksLikeDefect(question) {
 }
 
 export function asksCapability(question) {
-  return /能做到吗|能不能做|做得到吗|实现了吗|有没有实现|现在系统|系统里面|系统里是怎么|怎么使用|代码里现在|(?<![不])可以[\u4e00-\u9fffA-Za-z0-9]{1,16}吗/.test(
+  return /能做到吗|能不能做|做得到吗|实现了吗|有没有实现|现在系统|目前系统|系统里面|系统里是怎么|怎么使用|代码里现在|是否能|(?<![不])可以[\u4e00-\u9fffA-Za-z0-9]{1,16}吗|(?<![不])能够[\u4e00-\u9fffA-Za-z0-9]{1,16}吗/.test(
     String(question || ""),
   );
 }
@@ -300,7 +300,13 @@ export function asksCapability(question) {
 export function asksBehaviorConfirm(question) {
   const text = String(question || "");
   if (looksLikeDefect(text)) return false;
-  return /是不是|会不会|是否会|会成功吗|会失败吗|能不能成功|可不可以|行不行/.test(text);
+  return /是不是|会不会|是否会|会成功吗|会失败吗|能不能成功|可不可以|行不行|怎么样才算|怎么才算|什么叫|是什么意思/.test(text);
+}
+
+function asksForNewCapability(question) {
+  return /增加|新增|加一个|新功能|功能扩展|应做|应该有|希望能|希望增加|希望有|希望在|能否|可以吗/.test(
+    String(question || ""),
+  );
 }
 
 function whereAnswerIsConcrete(answer) {
@@ -359,12 +365,13 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
       "这是在问某个功能或选项有没有。先正面回答有还是没有。",
       focus ? `重点核对：${focus}` : "重点核对用户问的那个功能或选项。",
       "有就写「现在可以这样做：」并说明入口；没有就写「现在没有。这是新功能。」不要改成「这需要报障。请写清做了什么」。",
+      "只对上上级菜单、还没对上问的那一项时，判断：没有把握，不要建议报障。",
     );
   }
   if (asksBehaviorConfirm(question)) {
     lines.push(
       "这是在问现在系统会怎样，不是在写报障草稿。先正面回答会不会、能不能，或写清现在的做法。",
-      "查到规则就直接告诉他；查不到再判断：没有把握。不要只生成报障标题和描述。",
+      "「是不是」「会不会」「怎么样才算」也算这类。查到规则就直接告诉他；查不到再判断：没有把握。不要用「这需要报障」开头，不要只生成报障标题和描述。",
     );
   }
   if (looksLikeDefect(question)) {
@@ -377,12 +384,17 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
   if (asksCapability(question)) {
     lines.push(
       "这是在问现在系统能不能做、实现了没有。先正面回答实现了还是没有。",
-      "第一段必须先说明这个能力现在实现了还是没有。「可以…吗」「自己编辑吗」也算能力问法。",
+      "第一段必须先说明这个能力现在实现了还是没有。「可以…吗」「能够…吗」「是否能」「自己编辑吗」「目前系统」也算能力问法。",
       "只看到菜单或页面，不等于对方问的操作已经能做。",
       "实现了就写代码里现在怎么判断、谁能操作、界面上怎么用。判断：已经有了。不要写报障标题和描述。",
       "没有实现就先写「现在没有。这是新功能。」并写清现在最接近的做法，然后再写报障建议。",
       "现有功能坏了就先写现在的做法，再写报障建议。还没对照到操作本身时，判断：没有把握。",
       "不要用「这需要报障」开头。说明现状之前不要写填单建议，也不要先判断建议报障。",
+    );
+  }
+  if (asksForNewCapability(question) && !asksCapability(question) && !asksExistence(question) && !looksLikeDefect(question)) {
+    lines.push(
+      "这是在要一个现在没有的能力。先写「现在没有。这是新功能。」不要用「这需要报障」开头。",
     );
   }
   const guide = askReplyGuide();
@@ -474,30 +486,59 @@ function hasStatusFirst(prose) {
   return false;
 }
 
-function rewritePrematureCapabilityFiling(question, answer) {
-  const text = String(answer || "").trim();
-  if (!text || !asksCapability(question) || !/^这需要报障/.test(text)) return text;
-  if (hasStatusFirst(text.replace(/^这需要报障[^\n]*\n?/, ""))) {
-    return text.replace(/^这需要报障[^\n]*\n?/, "").trim();
-  }
-  const place = placeFromAdvice(text);
-  const seen = text.match(/应用里能看到「[^」]+」[。.]?/);
+function statusCheckKind(question) {
+  if (asksCapability(question)) return "capability";
+  if (asksExistence(question)) return "existence";
+  if (asksBehaviorConfirm(question)) return "behavior";
+  if (asksForNewCapability(question) && !looksLikeDefect(question)) return "new";
+  return "";
+}
+
+function unsureStatusRewrite(question, prose) {
+  const place = placeFromAdvice(prose);
+  const seen = String(prose || "").match(/应用里能看到「[^」]+」[。.]?/);
+  const kind = statusCheckKind(question);
+  const tip =
+    kind === "existence"
+      ? "这一问是在核对现在有没有这项。还没对照到代码里的做法，不能直接报障。"
+      : kind === "behavior"
+        ? "这一问是在核对现在会怎样。还没对照到代码里的做法，不能直接报障。"
+        : "这一问是在核对现在能不能做。还没对照到代码里的做法，不能直接报障。";
   return [
-    seen?.[0] || (place ? `应用里能看到「${place}」。` : ""),
-    "这一问是在核对现在能不能做。还没对照到代码里的做法，不能直接报障。",
+    seen?.[0] || (place ? `应用里能看到「${place}」。` : String(prose || "").split("\n")[0] || ""),
+    tip,
     "判断：没有把握",
   ]
     .filter(Boolean)
     .join("\n");
 }
 
+function rewritePrematureFiling(question, answer) {
+  const text = String(answer || "").trim();
+  if (!text || !/^这需要报障/.test(text)) return text;
+  const kind = statusCheckKind(question);
+  if (!kind) return text;
+  const rest = text.replace(/^这需要报障[^\n]*\n?/, "").trim();
+  if (kind === "new") {
+    const place = placeFromAdvice(text);
+    return `${newFeatureAnswer(question, place)}\n判断：建议报障`;
+  }
+  if (hasStatusFirst(rest)) return rest;
+  return unsureStatusRewrite(question, rest || text);
+}
+
 function rewriteDefectOpening(question, answer) {
-  if (!looksLikeDefect(question)) return answer;
-  return String(answer || "").replace(/^这需要报障/, "这是现有功能坏了");
+  const text = String(answer || "").trim();
+  if (!/^这需要报障/.test(text)) return answer;
+  if (statusCheckKind(question)) return text;
+  if (looksLikeDefect(question)) return text.replace(/^这需要报障/, "这是现有功能坏了");
+  const rest = text.replace(/^这需要报障[^\n]*\n?/, "").trim();
+  if (hasStatusFirst(rest)) return rest;
+  return unsureStatusRewrite(question, rest || text);
 }
 
 export function withFilingAdvice(question, answer) {
-  const text = rewriteDefectOpening(question, rewritePrematureCapabilityFiling(question, String(answer || "").trim()));
+  const text = rewriteDefectOpening(question, rewritePrematureFiling(question, String(answer || "").trim()));
   if (!text || /^优先级[:：]/m.test(text)) return text;
   const lines = text.split(/\r?\n/);
   let judgment = "";
@@ -511,17 +552,13 @@ export function withFilingAdvice(question, answer) {
   }
   if (judgment !== "建议报障" && judgment !== "没有把握") return text;
   const prose = lines.slice(0, at).join("\n").trim();
-  if (judgment === "建议报障" && asksCapability(question) && !hasStatusFirst(prose)) {
+  const kind = statusCheckKind(question);
+  if (judgment === "建议报障" && kind === "new" && !hasStatusFirst(prose)) {
     const place = placeFromAdvice(prose);
-    const seen = prose.match(/应用里能看到「[^」]+」[。.]?/);
-    const rewritten = [
-      seen?.[0] || (place ? `应用里能看到「${place}」。` : prose.split("\n")[0] || ""),
-      "这一问是在核对现在能不能做。还没对照到代码里的做法，不能直接报障。",
-      "判断：没有把握",
-    ]
-      .filter(Boolean)
-      .join("\n");
-    return withFilingAdvice(question, rewritten);
+    return withFilingAdvice(question, `${newFeatureAnswer(question, place)}\n判断：建议报障`);
+  }
+  if (judgment === "建议报障" && (kind === "capability" || kind === "existence" || kind === "behavior") && !hasStatusFirst(prose)) {
+    return withFilingAdvice(question, unsureStatusRewrite(question, prose));
   }
   const place = placeFromAdvice(prose);
   const isNew = /现在没有。这是新功能/.test(prose);
@@ -776,10 +813,10 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
   const focusNames = existenceFocusNames(question);
   const asked = String(question || "").trim().slice(0, 80) || "这个问题";
   if (/功能地图/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
-    return ["功能地图在这个项目的「汇总」页最下面。", "判断：已经有了"].join("\n");
+    return ["功能地图在这个项目的「地图」页。", "判断：已经有了"].join("\n");
   }
   if (/代码图谱/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
-    return ["代码图谱在这个项目的「汇总」页，功能地图下面。", "判断：已经有了"].join("\n");
+    return ["代码图谱在这个项目的「地图」页，功能地图下面。", "判断：已经有了"].join("\n");
   }
   const files = (Array.isArray(graphFiles) ? graphFiles : [])
     .map((file) => String(file || "").trim())
@@ -937,7 +974,7 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
       place === "登陆页"
         ? concrete.map((line) => line.replaceAll("「登录」", "「登陆页」").replaceAll("「登陆」", "「登陆页」"))
         : concrete;
-    const asksForNew = /增加|新增|加一个|新功能|功能扩展|应做|应该有|希望能|希望增加|希望有|能否|可以吗/.test(question);
+    const asksForNew = asksForNewCapability(question);
     if (asksCapability(question)) {
       const wantsNew = asksForNew || /需要让|要让|添加/.test(question);
       if (wantsNew) return [newFeatureAnswer(question, place), ...spokenLines, "判断：建议报障"].join("\n");
@@ -1076,7 +1113,7 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
     .sort((a, b) => b.length - a.length)[0] || "";
   const said = spoken.length >= (places[0] || "").length ? spoken : places[0];
   if (said && !(whereAsked && !looksLikeDefect(question))) return finish([`你说的是「${said}」。`]);
-  if (!whereAsked && /增加|新增|加一个|新功能|功能扩展|应做|应该有|希望能|希望增加|希望有|能否|可以吗/.test(question)) {
+  if (!whereAsked && asksForNewCapability(question)) {
     return `${newFeatureAnswer(question, "")}\n判断：建议报障`;
   }
   if (asksBehaviorConfirm(question)) {
@@ -1085,7 +1122,7 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
   if (looksLikeDefect(question)) return "这是现有功能坏了。请写清：哪个页面、做了什么、实际怎样。\n判断：建议报障";
   if (sources.length && whereAsked) return `文档里提到这件事，但没有写清在应用的哪个菜单或页面进入。\n判断：没有把握`;
   if (!whereAsked && (sources.length || /优化|希望|应该/.test(question))) {
-    return "这需要报障。请写清：哪个页面、做了什么、你希望怎样。\n判断：建议报障";
+    return `${newFeatureAnswer(question, "")}\n判断：建议报障`;
   }
   return "还确认不了。请补充：哪个页面、做了什么、实际怎样。\n判断：没有把握";
 }
