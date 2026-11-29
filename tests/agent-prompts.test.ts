@@ -39,6 +39,8 @@ describe("agent prompts", () => {
     expect(USER_AGENT_PROMPT).toContain("没让它补，就不要写");
     expect(USER_AGENT_PROMPT).toContain("待产品经理确认");
     expect(USER_AGENT_PROMPT).not.toContain("待产品经理确认没有报障人动作");
+    expect(USER_AGENT_PROMPT).toContain("不要把同一需求再当成待修故障新建");
+    expect(USER_AGENT_PROMPT).toContain("已经决定不做");
     expect(USER_AGENT_PROMPT).toContain("needs_info");
     expect(USER_AGENT_PROMPT).toContain("awaiting_confirm");
   });
@@ -87,6 +89,8 @@ describe("agent prompts", () => {
     expect(ADMIN_AGENT_PROMPT).toContain("都不算确认");
     expect(ADMIN_AGENT_PROMPT).toContain("reporterIsProductManager");
     expect(ADMIN_AGENT_PROMPT).toContain("同样不算确认");
+    expect(ADMIN_AGENT_PROMPT).toContain("handbook");
+    expect(ADMIN_AGENT_PROMPT).toContain("最新是不做的，不要实现");
     expect(ADMIN_AGENT_PROMPT).toContain("不要调用 accept_product，也不要 decline_product");
     expect(ADMIN_AGENT_PROMPT).toContain("产品经理要在系统里点「可以做」或「不做」");
     expect(ADMIN_AGENT_PROMPT).not.toContain("信息够就按这张单要的新做法直接做");

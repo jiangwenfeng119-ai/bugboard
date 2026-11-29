@@ -5799,6 +5799,34 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   border-color: color-mix(in srgb, var(--warning) 25%, white);
 }
 
+.bb-ask-judge.is-declined {
+  color: var(--status-product);
+  background: color-mix(in srgb, var(--status-product) 12%, white);
+  border-color: color-mix(in srgb, var(--status-product) 25%, white);
+}
+
+.bb-handbook {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.bb-handbook-decision + .bb-handbook-decision {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.bb-handbook-decision h3 {
+  margin: 0.2rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.bb-handbook-decision p {
+  margin: 0.35rem 0 0;
+}
+
 .bb-ask-actions {
   display: flex;
   align-items: center;

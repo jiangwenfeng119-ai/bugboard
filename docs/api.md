@@ -67,10 +67,11 @@ API Key 只有 `user` 和 `admin`。用户级必须至少绑定一个项目。�
 
 | 方法 | 路径 | 谁 | 说明 |
 |------|------|----|------|
-| `GET` | `/api/projects` | 已登录 | 可见项目。每项含 `openCount`、`pendingCount`、`awaitingConfirmCount`、`needsInfoCount` 和 `documents`。待发布数量在计数对象里有，但这条响应没有单独返回 |
+| `GET` | `/api/projects` | 已登录 | 可见项目。每项含 `openCount`、`pendingCount`、`awaitingConfirmCount`、`needsInfoCount`、`documents` 和 `handbook`。待发布数量在计数对象里有，但这条响应没有单独返回 |
 | `POST` | `/api/projects` | 账号管理员 | 创建。名称必填。缩写留空则生成；手写须为 2–8 位、字母开头、大写字母或数字，且不能与已有缩写相同或互为前缀 |
-| `GET` | `/api/projects/[id]` | 能看该项目的人 | 单个项目 |
+| `GET` | `/api/projects/[id]` | 能看该项目的人 | 单个项目，含 `handbook` |
 | `PATCH` | `/api/projects/[id]` | 账号管理员 | 改名称、缩写、说明和项目资料。只改传入字段 |
+| `PATCH` | `/api/projects/[id]/handbook` | 账号管理员 | 改手册正文。只认 `usage`、`boundaries`、`release_notes`。传入的会 trim，全空白清空。没传入的保持原样。三个键都没有时返回「没有要保存的内容」。超限分别是「现在怎么用不能超过 8000 字」「给 Agent 的边界不能超过 4000 字」「验收与上线不能超过 4000 字」 |
 | `DELETE` | `/api/projects/[id]` | 超级管理员 | 删除项目及其报障、附件、成员 |
 | `GET` | `/api/projects/[id]/stats` | 能看该项目的人 | 汇总。查询 `days` 为 7、30 或 90，MCP 缺省按 30 |
 | `GET` | `/api/projects/[id]/members` | 账号管理员 | 成员及项目角色 |

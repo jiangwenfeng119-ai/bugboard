@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { withAuth, json } from "@/lib/http";
+import { getHandbook } from "@/lib/handbook";
 import { listProjectDocuments } from "@/lib/project-documents";
 import { toPublicProject } from "@/lib/project-logo";
 import { profilePatchFromBody } from "@/lib/project-profile";
@@ -16,7 +17,7 @@ export async function GET(
     const projectId = Number(id);
     const project = getProject(identity, projectId);
     return json({
-      project: toPublicProject(project),
+      project: { ...toPublicProject(project), handbook: getHandbook(projectId) },
       documents: listProjectDocuments(identity, projectId),
     });
   });

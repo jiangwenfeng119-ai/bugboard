@@ -1,6 +1,12 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { actorFromIdentity } from "./auth";
-import { judgmentLabel, redactAskText, wakeFailureText, type AskJudgment } from "./ask-core";
+import {
+  judgmentLabel,
+  redactAskText,
+  storedAskJudgment,
+  wakeFailureText,
+  type AskJudgment,
+} from "./ask-core";
 import { getDb, nowIso } from "./db";
 import { isAdminRole } from "./roles";
 import { resolveActorLabel } from "./services";
@@ -70,8 +76,7 @@ function signaturesMatch(secret: string, body: string, header: string) {
 }
 
 function judgmentOf(value: string): AskJudgment | "" {
-  if (value === "exists" || value === "file" || value === "unsure") return value;
-  return "";
+  return storedAskJudgment(value);
 }
 
 export function buildOptimizePrompt(input: {
@@ -92,7 +97,7 @@ export function buildOptimizePrompt(input: {
     answer,
     "要改的只有这三处：",
     ...OPTIMIZE_PATHS.map((file) => `- ${file}`),
-    "规则：回答正文必须先说明这个能力现在实现了还是没有。实现了就写代码里现在怎么判断、谁能操作、界面上怎么用，判断为已经有了，不要写报障建议。没有实现就先写「现在没有。这是新功能。」再写报障建议。现有功能坏了就先写现在的做法，再写报障建议。不要用「这需要报障」开头。",
+    "规则：回答正文必须先说明这个能力现在实现了还是没有。实现了就写代码里现在怎么判断、谁能操作、界面上怎么用，判断为已经有了，不要写报障建议。没有实现就先写「现在没有。这是新功能。」再写报障建议。现有功能坏了就先写现在的做法，再写报障建议。不要用「这需要报障」开头。对得上最新一条不做时，判断为已经决定不做，不要改成建议报障。",
     "对照上面这条问答。如果它在说明现状之前就建议报障，就把规则改得更不容易再这样。",
     "改完跑和问答相关的测试。提交说明的第一行必须是：",
     `ask-optimize #${input.id}`,
@@ -361,7 +366,7 @@ export function buildBatchOptimizePrompt(input: {
     `共 ${input.items.length} 条。逐条检查要不要改规则，以及怎么改。不需要改的，不要为了它动代码。`,
     "要改的只有这三处：",
     ...OPTIMIZE_PATHS.map((file) => `- ${file}`),
-    "规则：回答正文必须先说明这个能力现在实现了还是没有。实现了就写代码里现在怎么判断、谁能操作、界面上怎么用，判断为已经有了，不要写报障建议。没有实现就先写「现在没有。这是新功能。」再写报障建议。现有功能坏了就先写现在的做法，再写报障建议。不要用「这需要报障」开头。",
+    "规则：回答正文必须先说明这个能力现在实现了还是没有。实现了就写代码里现在怎么判断、谁能操作、界面上怎么用，判断为已经有了，不要写报障建议。没有实现就先写「现在没有。这是新功能。」再写报障建议。现有功能坏了就先写现在的做法，再写报障建议。不要用「这需要报障」开头。对得上最新一条不做时，判断为已经决定不做，不要改成建议报障。",
     "如果这些问答都已经先说明现状，就不要改文件，也不要提交。",
     "如果要改，改完跑和问答相关的测试。提交说明的第一行必须是：",
     `ask-optimize #${input.id}`,

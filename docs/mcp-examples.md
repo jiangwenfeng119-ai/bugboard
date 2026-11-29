@@ -63,7 +63,7 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 
 | 工具 | QA | Fixer |
 |------|:--:|:-----:|
-| `list_projects` | ✓ | ✓ |
+| `list_projects`（含 `handbook`） | ✓ | ✓ |
 | `get_project_stats` | ✓ | ✓ |
 | `list_bugs` / `get_bug` | ✓ | ✓ |
 | `create_bug` | ✓ | ✓ |

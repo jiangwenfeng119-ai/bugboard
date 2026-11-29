@@ -1,3 +1,5 @@
+import { handbookAskSections } from "./handbook-text";
+import type { HandbookDecision } from "./handbook-text";
 import type { Priority } from "./types";
 
 export function askCallbackUrl(input: { configured?: string; requestOrigin: string }) {
@@ -23,7 +25,7 @@ export const ASK_ANSWER_MAX = 100_000;
 export const ASK_IMAGE_MAX_BYTES = 1_500_000;
 export const ASK_IMAGE_MAX_COUNT = 4;
 
-export type AskJudgment = "" | "exists" | "file" | "unsure";
+export type AskJudgment = "" | "exists" | "file" | "unsure" | "declined";
 
 export type AskStatus = "streaming" | "done" | "failed" | "reverted";
 
@@ -46,7 +48,7 @@ export type AskCallbackEvent = {
   mirrorSha?: string;
 };
 
-const JUDGMENT_LINE = /^判断[:：]\s*(已经有了|建议报障|没有把握)\s*$/;
+const JUDGMENT_LINE = /^判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/;
 
 export const ASK_MAP_QUESTION =
   "请根据当前默认分支列出功能模块和用户入口。每个模块一行：模块名、入口、主要文件。";
@@ -85,9 +87,17 @@ export function parseJudgment(answer: string): AskJudgment {
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     const match = lines[i].trim().match(JUDGMENT_LINE);
     if (!match) continue;
+    if (match[1] === "已经决定不做") return "declined";
     if (match[1] === "已经有了") return "exists";
     if (match[1] === "建议报障") return "file";
     return "unsure";
+  }
+  return "";
+}
+
+export function storedAskJudgment(value: string): AskJudgment {
+  if (value === "exists" || value === "file" || value === "unsure" || value === "declined") {
+    return value;
   }
   return "";
 }
@@ -96,7 +106,20 @@ export function judgmentLabel(judgment: AskJudgment | string) {
   if (judgment === "exists") return "已经有了";
   if (judgment === "file") return "建议报障";
   if (judgment === "unsure") return "没有把握";
+  if (judgment === "declined") return "已经决定不做";
   return "";
+}
+
+export function askFillLabel(judgment: AskJudgment | string) {
+  return judgment === "exists" || judgment === "declined" ? "仍要填入报障" : "整理并填入报障";
+}
+
+export function askFillIsPrimary(judgment: AskJudgment | string) {
+  return judgment === "file" || judgment === "unsure";
+}
+
+export function askShowsDraftHint(judgment: AskJudgment | string) {
+  return judgment !== "exists" && judgment !== "declined";
 }
 
 export function answerWithoutJudgment(answer: string) {
@@ -124,6 +147,10 @@ export function buildAskPrompt(input: {
   featureMap?: string;
   codeGraph?: string;
   draft?: string;
+  usage?: string;
+  boundaries?: string;
+  releaseNotes?: string;
+  decisions?: HandbookDecision[];
 }) {
   const notes = input.notes.trim().slice(0, 2000);
   const stack = input.techStack.trim().slice(0, 300);
@@ -133,6 +160,33 @@ export function buildAskPrompt(input: {
   const featureMap = (input.featureMap || "").trim().slice(0, 6000);
   const codeGraph = (input.codeGraph || "").trim().slice(0, 1800);
   const draft = (input.draft || "").trim().slice(0, 2000);
+  const usage = (input.usage || "").trim();
+  const decisions = input.decisions || [];
+  const handbook = handbookAskSections({
+    usage: input.usage,
+    boundaries: input.boundaries,
+    releaseNotes: input.releaseNotes,
+    decisions,
+  });
+  const mapLine = featureMap
+    ? `功能地图在这个项目的「汇总」页最下面。能对上就直接写出应用里的菜单或页面；对不上再查文档。地图如下：\n${featureMap}`
+    : "功能地图在这个项目的「汇总」页最下面，当前还没有整理好。";
+  const judgmentTail =
+    decisions.length > 0
+      ? [
+          "问题对得上某一条最新结论为不做的决定时，第一段写「这件已经决定不做」，带编号和标题，并写「若仍要做，打开这张单提出异议，不要另建一张」。不要写报障标题、描述、优先级、附件。最后一行只能是「判断：已经决定不做」。对不上任何决定时，仍用原来的三句。",
+          "最后单独一行，只能是这四句之一：",
+          "判断：已经有了",
+          "判断：建议报障",
+          "判断：没有把握",
+          "判断：已经决定不做",
+        ]
+      : [
+          "最后单独一行，只能是这三句之一：",
+          "判断：已经有了",
+          "判断：建议报障",
+          "判断：没有把握",
+        ];
   return [
     "你是这个项目的只读助手。提问的人正要报障。先做初步分析，把系统现在的状态告诉他。",
     "不能修改文件，不能提交，不能创建报障，不能调用会改仓库的工具。",
@@ -141,13 +195,12 @@ export function buildAskPrompt(input: {
     `默认分支：${branch}`,
     stack ? `技术栈：${stack}` : "",
     notes ? `项目说明：\n${notes}` : "",
+    ...handbook,
     bugs.length
       ? `已有未关闭报障，只供对照，不能改这些单：\n${bugs.map((bug) => `${bug.publicId} ${bug.title}`).join("\n")}`
       : "",
     documents ? `项目上传的文档摘录：\n${documents}` : "",
-    featureMap
-      ? `功能地图在这个项目的「汇总」页最下面。能对上就直接写出应用里的菜单或页面；对不上再查文档。地图如下：\n${featureMap}`
-      : "功能地图在这个项目的「汇总」页最下面，当前还没有整理好。",
+    usage ? `功能入口以手册「现在怎么用」为准，地图只作补充。\n${mapLine}` : mapLine,
     codeGraph
       ? `代码图谱在这个项目的「汇总」页，功能地图下面。能对上调用关系和文件时，只读摘录里的文件。摘录如下：\n${codeGraph}`
       : "代码图谱在这个项目的「汇总」页，功能地图下面，当前还没有生成。",
@@ -169,10 +222,7 @@ export function buildAskPrompt(input: {
     "描述：下面接四段，顺序固定：## 环境、## 复现步骤、## 期望、## 实际。环境写页面或菜单。步骤用 1. 2. ，只用用户说过的动作，不知道的写成待补，不要编。期望和实际各一段。",
     "优先级：只能是 P1、P2、P3 之一，括号里写一句理由。核心流程走不通、崩溃、错误结果或数据风险用 P1。能进入功能但结果不对用 P2。不挡使用的界面、文案，或现在没有的新能力用 P3。没有把握时写 P2，并说明信息不够。",
     "附件：需要就写贴哪一屏、圈出什么。没有对应画面就写「不需要」和原因。不要编用户没提到的页面。",
-    "最后单独一行，只能是这三句之一：",
-    "判断：已经有了",
-    "判断：建议报障",
-    "判断：没有把握",
+    ...judgmentTail,
     "",
     "<question>",
     fenceQuestion(input.question),

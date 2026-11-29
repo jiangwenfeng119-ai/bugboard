@@ -2,7 +2,16 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { bugBodyUntouched } from "@/lib/bug-body";
-import { answerPieces, fillBugDraft, judgmentLabel, type AskJudgment, type AskStatus } from "@/lib/ask-core";
+import {
+  answerPieces,
+  askFillIsPrimary,
+  askFillLabel,
+  askShowsDraftHint,
+  fillBugDraft,
+  judgmentLabel,
+  type AskJudgment,
+  type AskStatus,
+} from "@/lib/ask-core";
 import type { Priority } from "@/lib/types";
 import { filesFromClipboard, pickAskPictures } from "@/lib/ask-paste";
 import { joinAskSpeech, speechSupported, startLiveSpeech } from "@/components/live-speech";
@@ -455,10 +464,10 @@ function AskTurn({
         {turn.status === "done" && onFill ? (
           <button
             type="button"
-            className={turn.judgment === "file" || turn.judgment === "unsure" ? "bb-btn" : "bb-btn bb-btn-secondary"}
+            className={askFillIsPrimary(turn.judgment) ? "bb-btn" : "bb-btn bb-btn-secondary"}
             onClick={onFill}
           >
-            {turn.judgment === "exists" ? "仍要填入报障" : "整理并填入报障"}
+            {askFillLabel(turn.judgment)}
           </button>
         ) : null}
         {turn.status === "streaming" ? (
@@ -470,7 +479,7 @@ function AskTurn({
       {turn.status === "streaming" && onFill ? (
         <p className="bb-ask-status">答完后，建议报障或没有把握时，这里会出现「整理并填入报障」。</p>
       ) : null}
-      {turn.status === "done" && onFill && turn.judgment !== "exists" ? (
+      {turn.status === "done" && onFill && askShowsDraftHint(turn.judgment) ? (
         <p className="bb-ask-status">写进下方标题、描述和优先级，不直接提交。</p>
       ) : null}
     </article>

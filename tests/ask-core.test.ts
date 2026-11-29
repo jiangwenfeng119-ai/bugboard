@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   askCallbackUrl,
   answerPieces,
+  askFillLabel,
+  judgmentLabel,
   wakeFailureText,
   applyAskCallback,
   buildAskPrompt,
@@ -148,6 +150,81 @@ describe("ask core", () => {
       question: "功能地图在哪",
     });
     expect(missing).toContain("「汇总」页最下面，当前还没有整理好");
+  });
+
+  it("leaves the ask prompt unchanged until a handbook section or decision exists", () => {
+    const base = {
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "Next.js",
+      notes: "不要写密码",
+      question: "积分入口在哪",
+    };
+    const plain = buildAskPrompt(base);
+    expect(
+      buildAskPrompt({
+        ...base,
+        usage: "   ",
+        boundaries: "",
+        releaseNotes: "",
+        decisions: [],
+      })
+    ).toBe(plain);
+    expect(plain).not.toContain("判断：已经决定不做");
+    const withUsage = buildAskPrompt({ ...base, usage: "积分在「我的」" });
+    expect(withUsage).toContain("项目手册「现在怎么用」（功能入口以此为准）：\n积分在「我的」");
+    expect(withUsage).toContain("功能入口以手册「现在怎么用」为准，地图只作补充。");
+    expect(withUsage).toContain("当前还没有整理好");
+  });
+
+  it("reads a declined product decision as its own judgment", () => {
+    const answer = "这件已经决定不做。\n判断：已经决定不做";
+    expect(parseJudgment(answer)).toBe("declined");
+    expect(judgmentLabel("declined")).toBe("已经决定不做");
+    expect(askFillLabel("declined")).toBe("仍要填入报障");
+    expect(askFillLabel("exists")).toBe("仍要填入报障");
+    expect(askFillLabel("file")).toBe("整理并填入报障");
+    const title = "标".repeat(90);
+    const note = "说".repeat(210);
+    const prompt = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "",
+      notes: "",
+      question: "能不能自己改积分",
+      decisions: [
+        {
+          id: 2,
+          bug_id: 9,
+          public_id: "SOC251129002",
+          title,
+          conclusion: "decline",
+          note,
+          actor_label: "pm",
+          created_at: "2026-11-29T02:00:00.000Z",
+        },
+        ...Array.from({ length: 30 }, (_, index) => ({
+          id: 100 - index,
+          bug_id: index + 1,
+          public_id: `SOC251100${String(index).padStart(3, "0")}`,
+          title: `旧决定${index}`,
+          conclusion: "accept" as const,
+          note: "",
+          actor_label: "pm",
+          created_at: "2026-11-01T00:00:00.000Z",
+        })),
+      ],
+    });
+    expect(prompt).toContain("2026-11-29T02:00:00.000Z 不做 SOC251129002 ");
+    expect(prompt).toContain(title.slice(0, 80));
+    expect(prompt).not.toContain(title);
+    expect(prompt).toContain(note.slice(0, 200));
+    expect(prompt).not.toContain(note);
+    expect(prompt).toContain("判断：已经决定不做");
+    expect(prompt).toContain("更早的决定在项目「手册」页。");
+    expect(prompt).not.toContain("旧决定29");
   });
 
   it("appends streamed text, then clears it when the run is reverted", () => {

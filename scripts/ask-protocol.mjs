@@ -503,7 +503,7 @@ export function withFilingAdvice(question, answer) {
   let judgment = "";
   let at = -1;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const match = lines[i].trim().match(/^判断[:：]\s*(已经有了|建议报障|没有把握)\s*$/);
+    const match = lines[i].trim().match(/^判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/);
     if (!match) continue;
     judgment = match[1];
     at = i;

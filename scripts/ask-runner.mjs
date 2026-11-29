@@ -595,7 +595,7 @@ export async function executeAsk(config, payload, deps = {}) {
         );
       }
       const partial = rejectPromptEcho(answer).trim();
-      const usablePartial = /判断[:：]\s*(已经有了|建议报障|没有把握)\s*$/m.test(partial);
+      const usablePartial = /判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/m.test(partial);
       const text = withFilingAdvice(question, usablePartial ? partial : fallbackAskAnswer(tableAnswer));
       await send({ kind: "delta", text, mirrorSha: synced.sha });
       await send({ kind: "done", text, sessionId: usablePartial ? sessionId : "", mirrorSha: synced.sha });

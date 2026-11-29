@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import fs from "fs";
 import path from "path";
 import { actorFromIdentity } from "./auth";
+import { getHandbook } from "./handbook";
 import {
   ASK_MAP_QUESTION,
   answerWithoutJudgment,
@@ -13,6 +14,7 @@ import {
   emptyAskView,
   normalizeQuestion,
   wakeFailureText,
+  storedAskJudgment,
   type AskJudgment,
   type AskStatus,
   type AskView,
@@ -85,7 +87,7 @@ export function toPublicAsk(row: AskRow): PublicAsk {
     id: row.id,
     question: row.question,
     status: row.status,
-    judgment: row.judgment === "exists" || row.judgment === "file" || row.judgment === "unsure" ? row.judgment : "",
+    judgment: storedAskJudgment(row.judgment),
     answer: row.answer,
     statusLine: row.status_line,
     error: row.error,
@@ -103,7 +105,7 @@ function viewFrom(row: AskRow): AskView {
     error: row.error,
     sessionId: row.session_id,
     mirrorSha: row.mirror_sha,
-    judgment: row.judgment === "exists" || row.judgment === "file" || row.judgment === "unsure" ? row.judgment : "",
+    judgment: storedAskJudgment(row.judgment),
   };
 }
 
@@ -401,6 +403,7 @@ export async function startAsk(
     force: input.force,
     sessionId: "",
   });
+  const handbook = getHandbook(projectId);
   const prompt = buildAskPrompt({
     projectName: project.name,
     code: project.code,
@@ -413,6 +416,10 @@ export async function startAsk(
     featureMap: featureMapExcerpt(projectId),
     codeGraph: codeGraphExcerpt(projectId),
     draft: input.draft,
+    usage: handbook.usage,
+    boundaries: handbook.boundaries,
+    releaseNotes: handbook.release_notes,
+    decisions: handbook.decisions,
   });
   const taken = takeAskImages([
     ...attachmentBuffers(projectId, input.attachmentIds || []),

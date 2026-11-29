@@ -9,6 +9,7 @@ import {
   type WakeSource,
 } from "./behavior";
 import { scheduleAgentWake, shouldWakeOnAction, type DispatchReason } from "./dispatch";
+import { recordProductDecision } from "./handbook";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "./limits";
 import { recentShanghaiDateKeys, shanghaiDaySql, shanghaiDayStartIso, shanghaiYymmdd } from "./time";
 import {
@@ -1078,6 +1079,22 @@ export function transitionBug(
     );
     for (const file of written) {
       insertFile.run(eventId, file.filename, file.mime, file.size, file.rel, t);
+    }
+    if (action === "accept_product" || action === "decline_product") {
+      const actorName = identity.kind === "user" ? identity.username : identity.name;
+      recordProductDecision({
+        projectId: bug.project_id,
+        bugId,
+        sourceEventId: eventId,
+        publicId: bug.public_id,
+        title: bug.title,
+        conclusion: action === "accept_product" ? "accept" : "decline",
+        note: noteText,
+        actorType: actor.actorType,
+        actorId: actor.actorId,
+        actorLabel: actorName,
+        createdAt: t,
+      });
     }
     return eventId;
   });

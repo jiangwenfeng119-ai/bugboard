@@ -86,7 +86,7 @@ const transitionNote = z.string().optional().describe("说明 / 修复说明 / �
 
 server.tool(
   "list_projects",
-  "列出当前 Key 可见的项目。每条含 description（项目列表卡片上的说明），以及项目资料：product_manager、experience_officer、github_url、default_branch、tech_stack、design_url、docs_url、dev_url、test_url、prod_url、verify_env、agent_notes、has_logo（是否已有 logo），以及 documents（设计稿和需求文档附件）",
+  "列出当前 Key 可见的项目。每条含 description（项目列表卡片上的说明），以及项目资料：product_manager、experience_officer、github_url、default_branch、tech_stack、design_url、docs_url、dev_url、test_url、prod_url、verify_env、agent_notes、has_logo（是否已有 logo），以及 documents（设计稿和需求文档附件）。每条还有 handbook（usage、boundaries、release_notes、decisions）",
   {},
   async () => {
     try {

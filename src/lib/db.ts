@@ -155,6 +155,31 @@ CREATE TABLE IF NOT EXISTS project_documents (
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS project_handbooks (
+  project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  usage TEXT NOT NULL DEFAULT '',
+  boundaries TEXT NOT NULL DEFAULT '',
+  release_notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_decisions (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  bug_id INTEGER REFERENCES bugs(id) ON DELETE SET NULL,
+  source_event_id INTEGER NOT NULL UNIQUE,
+  public_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  conclusion TEXT NOT NULL CHECK(conclusion IN ('accept','decline')),
+  note TEXT NOT NULL DEFAULT '',
+  actor_type TEXT NOT NULL CHECK(actor_type IN ('user','api_key')),
+  actor_id INTEGER NOT NULL,
+  actor_label TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_decisions_project ON project_decisions(project_id, id);
+
 CREATE TABLE IF NOT EXISTS project_dispatch (
   project_id INTEGER PRIMARY KEY,
   webhook_url TEXT NOT NULL DEFAULT '',

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { withAuth, json } from "@/lib/http";
+import { handbooksByProject } from "@/lib/handbook";
 import { documentsByProject } from "@/lib/project-documents";
 import { toPublicProject } from "@/lib/project-logo";
 import { createProject, listProjects, openBugCountsByProject } from "@/lib/services";
@@ -10,7 +11,9 @@ export async function GET(req: NextRequest) {
   return withAuth(req, async (identity) => {
     const projects = listProjects(identity);
     const openCounts = openBugCountsByProject(identity);
-    const documents = documentsByProject(projects.map((project) => project.id));
+    const ids = projects.map((project) => project.id);
+    const documents = documentsByProject(ids);
+    const handbooks = handbooksByProject(ids);
     return json({
       projects: projects.map((p) => ({
         ...toPublicProject(p),
@@ -19,6 +22,7 @@ export async function GET(req: NextRequest) {
         awaitingConfirmCount: openCounts[p.id]?.awaitingConfirm || 0,
         needsInfoCount: openCounts[p.id]?.needsInfo || 0,
         documents: documents[p.id] || [],
+        handbook: handbooks[p.id],
       })),
     });
   });
