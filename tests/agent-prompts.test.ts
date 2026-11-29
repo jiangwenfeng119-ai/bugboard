@@ -168,6 +168,11 @@ describe("agent prompts", () => {
     expect(ADMIN_AGENT_PROMPT).toContain("不要删掉断言");
     expect(ADMIN_AGENT_PROMPT).toContain("失败不要 submit_fix");
     expect(ADMIN_AGENT_PROMPT).toContain("对应单测的 mock");
+    expect(ADMIN_AGENT_PROMPT).toContain("测试失败先改到通过");
+    expect(ADMIN_AGENT_PROMPT).toContain("还没通过就不要 commit");
+    expect(ADMIN_AGENT_PROMPT).toContain("不要 push，不要 submit_fix");
+    expect(ADMIN_AGENT_PROMPT).toContain("哪条测试没过");
+    expect(ADMIN_AGENT_PROMPT).toContain("不另造测试");
   });
 
   it("keeps the nightly release prompt inside the product", () => {
@@ -195,6 +200,13 @@ describe("agent prompts", () => {
     expect(RELEASE_AGENT_PROMPT).toContain("开发目录的当前分支");
     expect(RELEASE_AGENT_PROMPT).toContain("不要删掉断言");
     expect(RELEASE_AGENT_PROMPT).toContain("已拦住并已叫醒");
+    expect(RELEASE_AGENT_PROMPT).toContain("没有待发布也要推");
+    expect(RELEASE_AGENT_PROMPT).toContain("deployMode 不是 restart 或 ecs_deploy 也要推");
+    expect(RELEASE_AGENT_PROMPT).toContain("不要 force push");
+    expect(RELEASE_AGENT_PROMPT).toContain("没有待发布时，不调用 mark_released");
+    expect(RELEASE_AGENT_PROMPT).toContain("仓库同步");
+    expect(RELEASE_AGENT_PROMPT).toContain("成功的推送写不必介入");
+    expect(RELEASE_AGENT_PROMPT).not.toContain("没有待发布的跳过");
   });
 });
 
@@ -230,14 +242,15 @@ describe("agent prompt revisions", () => {
       changes: expect.stringContaining("release_hold"),
     });
     expect(AGENT_PROMPT_REVISIONS.admin[0]).toMatchObject({
-      version: 21,
-      changes: expect.stringContaining("为什么会这样"),
+      version: 22,
+      changes: expect.stringContaining("测试失败先改到通过"),
     });
-    expect(AGENT_PROMPT_REVISIONS.admin[0].changes).toContain("改了什么");
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("测试失败先改到通过");
     expect(AGENT_PROMPT_REVISIONS.release[0]).toMatchObject({
-      version: 5,
-      changes: expect.stringContaining("release_hold"),
+      version: 6,
+      changes: expect.stringContaining("没有待发布也要推"),
     });
+    expect(AGENT_PROMPT_REVISIONS.release[1].text).not.toContain("没有待发布也要推");
   });
 
   it("still names the project on older user and admin prompts", () => {
