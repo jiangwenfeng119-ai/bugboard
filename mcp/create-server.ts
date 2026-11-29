@@ -160,7 +160,7 @@ server.tool(
 
 server.tool(
   "get_bug",
-  "获取报障详情（含时间线与可执行动作）。bug.reporterIsProductManager 表示报障人是否就是项目资料里的产品经理，这不代表产品已经确认。要一个现在没有的能力时，仍要等页面上点「可以做」或「不做」。docx/txt 正文在 attachments[].text，文档内图片在 media，图片随结果返回。正文写「见附件」时以附件为准，没读完不要标不属实，也不要要求补充。",
+  "获取报障详情（含时间线与可执行动作）。bug.reporterEmail 是报障人已登记的邮箱（用户报障且填了邮箱时有值，否则为空）；发信由 Agent 自行处理，Bugboard 产品内不推送。bug.reporterIsProductManager 表示报障人是否就是项目资料里的产品经理，这不代表产品已经确认。要一个现在没有的能力时，仍要等页面上点「可以做」或「不做」。docx/txt 正文在 attachments[].text，文档内图片在 media，图片随结果返回。正文写「见附件」时以附件为准，没读完不要标不属实，也不要要求补充。",
   { bugId: z.number().int().positive() },
   async ({ bugId }) => {
     try {

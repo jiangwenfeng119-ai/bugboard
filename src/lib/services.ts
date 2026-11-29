@@ -86,6 +86,19 @@ function assertAccountCredentials(username: string, password: string) {
   if (shortPassword) throw new Error("密码至少 6 位");
 }
 
+/** Empty string is allowed. Non-empty values must look like an email address. */
+function normalizeUserEmail(raw?: string | null) {
+  const email = (raw ?? "").trim();
+  if (!email) return "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("邮箱格式不正确");
+  }
+  return email;
+}
+
+const USER_PUBLIC_COLS =
+  "id, username, email, role, active, created_at, updated_at";
+
 export async function setupAdmin(username: string, password: string) {
   if (isSetupComplete()) throw new Error("系统已完成首装");
   assertAccountCredentials(username, password);
@@ -411,32 +424,29 @@ export function removeMember(
 export function listUsers(identity: Identity) {
   if (!requireAdmin(identity)) throw new Error("需要管理员权限");
   return getDb()
-    .prepare(
-      "SELECT id, username, role, active, created_at, updated_at FROM users ORDER BY id"
-    )
+    .prepare(`SELECT ${USER_PUBLIC_COLS} FROM users ORDER BY id`)
     .all() as Omit<UserRow, "password_hash">[];
 }
 
 export async function createUser(
   identity: Identity,
-  data: { username: string; password: string; role: Role }
+  data: { username: string; password: string; role: Role; email?: string }
 ) {
   if (!requireAdmin(identity)) throw new Error("需要管理员权限");
   assertAssignableRole(identity, data.role);
   assertAccountCredentials(data.username, data.password);
+  const email = normalizeUserEmail(data.email);
   const hash = await hashPassword(data.password);
   const t = nowIso();
   try {
     const info = getDb()
       .prepare(
-        `INSERT INTO users (username, password_hash, role, active, created_at, updated_at)
-         VALUES (?, ?, ?, 1, ?, ?)`
+        `INSERT INTO users (username, password_hash, email, role, active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`
       )
-      .run(data.username.trim(), hash, data.role, t, t);
+      .run(data.username.trim(), hash, email, data.role, t, t);
     return getDb()
-      .prepare(
-        "SELECT id, username, role, active, created_at, updated_at FROM users WHERE id = ?"
-      )
+      .prepare(`SELECT ${USER_PUBLIC_COLS} FROM users WHERE id = ?`)
       .get(info.lastInsertRowid) as Omit<UserRow, "password_hash">;
   } catch {
     throw new Error("用户名已存在");
@@ -518,7 +528,7 @@ function assertCanTouchUser(identity: Identity, user: UserRow) {
 export async function updateUser(
   identity: Identity,
   userId: number,
-  data: { username?: string; role?: Role; password?: string }
+  data: { username?: string; role?: Role; password?: string; email?: string }
 ) {
   if (!requireAdmin(identity)) throw new Error("需要管理员权限");
   const user = getUserOrThrow(userId);
@@ -526,6 +536,10 @@ export async function updateUser(
   const username =
     data.username !== undefined ? data.username.trim() : user.username;
   const role = data.role !== undefined ? data.role : user.role;
+  const email =
+    data.email !== undefined
+      ? normalizeUserEmail(data.email)
+      : (user.email ?? "");
   const password = data.password;
 
   if (!username) throw new Error("用户名必填");
@@ -559,17 +573,17 @@ export async function updateUser(
       const hash = await hashPassword(password);
       getDb()
         .prepare(
-          `UPDATE users SET username = ?, role = ?, password_hash = ?,
+          `UPDATE users SET username = ?, email = ?, role = ?, password_hash = ?,
              session_version = session_version + 1, updated_at = ?
            WHERE id = ?`
         )
-        .run(username, role, hash, t, userId);
+        .run(username, email, role, hash, t, userId);
     } else {
       getDb()
         .prepare(
-          `UPDATE users SET username = ?, role = ?, updated_at = ? WHERE id = ?`
+          `UPDATE users SET username = ?, email = ?, role = ?, updated_at = ? WHERE id = ?`
         )
-        .run(username, role, t, userId);
+        .run(username, email, role, t, userId);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";
@@ -578,9 +592,7 @@ export async function updateUser(
   }
 
   return getDb()
-    .prepare(
-      "SELECT id, username, role, active, created_at, updated_at FROM users WHERE id = ?"
-    )
+    .prepare(`SELECT ${USER_PUBLIC_COLS} FROM users WHERE id = ?`)
     .get(userId) as Omit<UserRow, "password_hash">;
 }
 
@@ -1788,6 +1800,18 @@ export function resolveActorLabel(
     .prepare("SELECT name FROM api_keys WHERE id = ?")
     .get(actorId) as { name: string } | undefined;
   return k ? `Key:${k.name}` : `已删除 Key #${actorId}`;
+}
+
+/** Reporter email for agents. Empty when the reporter is an API Key, deleted, or has no email. */
+export function resolveReporterEmail(
+  reporterType: "user" | "api_key",
+  reporterId: number
+) {
+  if (reporterType !== "user") return "";
+  const u = getDb()
+    .prepare("SELECT email FROM users WHERE id = ?")
+    .get(reporterId) as { email: string | null } | undefined;
+  return (u?.email ?? "").trim();
 }
 
 export type ProjectAttentionCounts = {

@@ -72,6 +72,7 @@ export type UserRow = {
   id: number;
   username: string;
   password_hash: string;
+  email: string;
   role: Role;
   active: number;
   session_version: number;

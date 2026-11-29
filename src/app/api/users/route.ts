@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
       username: body.username,
       password: body.password,
       role: (body.role || "user") as Role,
+      email: typeof body.email === "string" ? body.email : undefined,
     });
     return json({ user }, 201);
   });

@@ -10,6 +10,7 @@ import {
   getBugHandlerLabel,
   getProject,
   resolveActorLabel,
+  resolveReporterEmail,
   updateBugPriority,
 } from "@/lib/services";
 import { matchesProductManager } from "@/lib/product-manager-match";
@@ -27,6 +28,10 @@ export async function GET(
     const bug = getBug(identity, Number(id));
     const project = getProject(identity, bug.project_id);
     const reporterLabel = resolveActorLabel(bug.reporter_type, bug.reporter_id);
+    const reporterEmail = resolveReporterEmail(
+      bug.reporter_type,
+      bug.reporter_id
+    );
     const events = getBugEvents(identity, bug.id).map((e) => ({
       ...e,
       actorLabel: resolveActorLabel(e.actor_type, e.actor_id),
@@ -40,6 +45,7 @@ export async function GET(
         ...bug,
         statusLabel: STATUS_LABEL[bug.status],
         reporterLabel,
+        reporterEmail,
         handlerLabel: getBugHandlerLabel(bug),
         reporterIsProductManager: matchesProductManager(
           reporterLabel,

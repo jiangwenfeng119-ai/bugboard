@@ -17,7 +17,8 @@ export async function PATCH(
     const hasProfileEdit =
       typeof body.username === "string" ||
       typeof body.role === "string" ||
-      typeof body.password === "string";
+      typeof body.password === "string" ||
+      typeof body.email === "string";
 
     if (hasProfileEdit) {
       const user = await updateUser(identity, userId, {
@@ -25,6 +26,7 @@ export async function PATCH(
         role: typeof body.role === "string" ? (body.role as Role) : undefined,
         password:
           typeof body.password === "string" ? body.password : undefined,
+        email: typeof body.email === "string" ? body.email : undefined,
       });
       return json({ user });
     }

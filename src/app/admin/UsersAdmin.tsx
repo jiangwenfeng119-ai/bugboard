@@ -9,6 +9,7 @@ import { isSuperAdminRole, roleLabel } from "@/lib/roles";
 type User = {
   id: number;
   username: string;
+  email: string;
   role: string;
   active: number;
   created_at: string;
@@ -26,6 +27,7 @@ export function UsersAdmin({
   const router = useRouter();
   const canAppointSuperAdmin = isSuperAdminRole(actorRole);
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"user" | "admin" | "superadmin">("user");
   const [editing, setEditing] = useState<User | null>(null);
@@ -34,6 +36,7 @@ export function UsersAdmin({
 
   function resetForm() {
     setUsername("");
+    setEmail("");
     setPassword("");
     setRole("user");
   }
@@ -45,7 +48,7 @@ export function UsersAdmin({
     const res = await fetch("/api/users", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password, role }),
+      body: JSON.stringify({ username, email, password, role }),
     });
     const data = await res.json();
     setLoading(false);
@@ -97,6 +100,14 @@ export function UsersAdmin({
         />
         <input
           className="bb-input"
+          type="email"
+          placeholder="邮箱（可选）"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="off"
+        />
+        <input
+          className="bb-input"
           type="password"
           placeholder="密码"
           value={password}
@@ -129,6 +140,7 @@ export function UsersAdmin({
         <thead>
           <tr>
             <th>用户名</th>
+            <th>邮箱</th>
             <th>角色</th>
             <th>状态</th>
             <th></th>
@@ -141,6 +153,7 @@ export function UsersAdmin({
             return (
             <tr key={u.id}>
               <td>{u.username}</td>
+              <td>{u.email || "—"}</td>
               <td>{roleLabel(u.role)}</td>
               <td>{u.active ? "启用" : "禁用"}</td>
               <td>
@@ -224,6 +237,7 @@ function UserEditDialog({
   const titleId = useId();
   const [mounted, setMounted] = useState(false);
   const [username, setUsername] = useState(user.username);
+  const [email, setEmail] = useState(user.email || "");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"user" | "admin" | "superadmin">(
     user.role === "superadmin" ? "superadmin" : user.role === "admin" ? "admin" : "user"
@@ -252,7 +266,12 @@ function UserEditDialog({
     e.preventDefault();
     setLoading(true);
     setError("");
-    const body: { username: string; role: string; password?: string } = { username, role };
+    const body: {
+      username: string;
+      email: string;
+      role: string;
+      password?: string;
+    } = { username, email, role };
     if (password) body.password = password;
     const res = await fetch(`/api/users/${user.id}`, {
       method: "PATCH",
@@ -292,6 +311,20 @@ function UserEditDialog({
               onChange={(e) => setUsername(e.target.value)}
               required
               autoFocus
+            />
+          </div>
+          <div className="bb-field">
+            <label className="bb-label" htmlFor="bb-user-edit-email">
+              邮箱
+            </label>
+            <input
+              id="bb-user-edit-email"
+              className="bb-input"
+              type="email"
+              placeholder="可选，留空表示不通知"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="off"
             />
           </div>
           <div className="bb-field">

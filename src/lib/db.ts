@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK(role IN ('user','admin','superadmin')),
   active INTEGER NOT NULL DEFAULT 1,
   session_version INTEGER NOT NULL DEFAULT 0,
@@ -254,6 +255,7 @@ function migrateSchema(db: Database.Database) {
   ensureSuperAdminRole(db);
   ensureMemberRoles(db);
   ensureSessionVersion(db);
+  ensureUserEmail(db);
   ensureProjectCodes(db);
   ensureProjectProfile(db);
   ensureProjectLogo(db);
@@ -631,6 +633,11 @@ function ensureMemberRoles(db: Database.Database) {
 function ensureSessionVersion(db: Database.Database) {
   if (columnNames(db, "users").includes("session_version")) return;
   db.exec("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0");
+}
+
+function ensureUserEmail(db: Database.Database) {
+  if (columnNames(db, "users").includes("email")) return;
+  db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
 }
 
 function ensureProjectCodes(db: Database.Database) {
