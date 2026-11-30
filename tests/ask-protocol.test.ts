@@ -679,6 +679,85 @@ describe("ask protocol", () => {
     expect(premature.startsWith("判断：建议报障")).toBe(false);
     expect(premature).toContain("核对现在能不能做");
     expect(premature).toMatch(/判断：没有把握\s*$/);
+
+    const filedTooSoon = withFilingAdvice(
+      question,
+      [
+        "这需要报障。请写清：哪个页面、做了什么、你希望怎样。",
+        "",
+        "标题：开采购退货单里面,采购渠道可以自己编辑吗",
+        "描述：",
+        "## 环境",
+        "（提交前补上页面或菜单）",
+        "",
+        "## 复现步骤",
+        "1. （提交前补上：在哪个页面、点了什么）",
+        "2. 按你遇到问题时的操作再做一遍",
+        "",
+        "## 期望",
+        "（提交前补上应该看到什么）",
+        "",
+        "## 实际",
+        "开采购退货单里面,采购渠道可以自己编辑吗?",
+        "优先级：P2（功能能进，但结果和现在的做法不一致）",
+        "附件：建议补一张出问题那一屏的截图，圈出报错、空白或和期望不符的地方。",
+        "",
+        "判断：建议报障",
+      ].join("\n"),
+    );
+    expect(filedTooSoon.startsWith("这需要报障")).toBe(false);
+    expect(filedTooSoon).toContain("核对现在能不能做");
+    expect(filedTooSoon).toMatch(/判断：没有把握\s*$/);
+    expect(filedTooSoon).not.toMatch(/判断：建议报障\s*$/);
+  });
+
+  it("treats 做了吗 as a capability check, not a defect draft", () => {
+    const question = "客户生日优惠功能做了吗?";
+    expect(asksCapability(question)).toBe(true);
+    expect(chooseAskPath({ question })).toBe("deep");
+    const answer = draftAskAnswer({
+      question,
+      documents: "",
+      hits: [],
+      excerpts: "界面「客户」",
+    });
+    expect(answer).toContain("客户");
+    expect(answer).toContain("判断：没有把握");
+    expect(answer).not.toContain("这是现有功能坏了");
+    expect(answer).not.toContain("这需要报障");
+    expect(answer).not.toMatch(/判断：建议报障\s*$/);
+    const brief = appendDeepBrief({ prompt: `<question>\n${question}\n</question>`, tableAnswer: answer });
+    expect(brief).toContain("…做了吗");
+    expect(brief).toContain("不要用「这需要报障」开头");
+
+    const premature = withFilingAdvice(
+      question,
+      [
+        "这需要报障。请写清：哪个页面、做了什么、你希望怎样。",
+        "",
+        "标题：客户生日优惠功能做了吗",
+        "描述：",
+        "## 环境",
+        "（提交前补上页面或菜单）",
+        "",
+        "## 复现步骤",
+        "1. （提交前补上：在哪个页面、点了什么）",
+        "2. 按你遇到问题时的操作再做一遍",
+        "",
+        "## 期望",
+        "（提交前补上应该看到什么）",
+        "",
+        "## 实际",
+        "客户生日优惠功能做了吗?",
+        "优先级：P2（功能能进，但结果和现在的做法不一致）",
+        "附件：建议补一张出问题那一屏的截图，圈出报错、空白或和期望不符的地方。",
+        "",
+        "判断：建议报障",
+      ].join("\n"),
+    );
+    expect(premature.startsWith("这需要报障")).toBe(false);
+    expect(premature).toContain("核对现在能不能做");
+    expect(premature).toMatch(/判断：没有把握\s*$/);
   });
 
   it("treats menus that will not open as a broken feature and looks at the code", () => {

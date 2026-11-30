@@ -128,6 +128,8 @@ describe("ask core", () => {
     expect(prompt).toContain("代码里现在怎么判断");
     expect(prompt).toContain("能够…吗");
     expect(prompt).toContain("是否能");
+    expect(prompt).toContain("…做了吗");
+    expect(prompt).toContain("功能做了吗");
     expect(prompt).toContain("有没有…");
     expect(prompt).toContain("希望在…");
     expect(prompt).toContain("日志检索");

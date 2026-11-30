@@ -292,7 +292,7 @@ export function looksLikeDefect(question) {
 }
 
 export function asksCapability(question) {
-  return /能做到吗|能不能做|做得到吗|实现了吗|有没有实现|现在系统|目前系统|系统里面|系统里是怎么|怎么使用|代码里现在|是否能|(?<![不])可以[\u4e00-\u9fffA-Za-z0-9]{1,16}吗|(?<![不])能够[\u4e00-\u9fffA-Za-z0-9]{1,16}吗/.test(
+  return /能做到吗|能不能做|做得到吗|实现了吗|有没有实现|做了吗|做好了吗|完成了吗|现在系统|目前系统|系统里面|系统里是怎么|怎么使用|代码里现在|是否能|(?<![不])可以[\u4e00-\u9fffA-Za-z0-9]{1,16}吗|(?<![不])能够[\u4e00-\u9fffA-Za-z0-9]{1,16}吗/.test(
     String(question || ""),
   );
 }
@@ -384,7 +384,7 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
   if (asksCapability(question)) {
     lines.push(
       "这是在问现在系统能不能做、实现了没有。先正面回答实现了还是没有。",
-      "第一段必须先说明这个能力现在实现了还是没有。「可以…吗」「能够…吗」「是否能」「自己编辑吗」「目前系统」也算能力问法。",
+      "第一段必须先说明这个能力现在实现了还是没有。「可以…吗」「能够…吗」「是否能」「自己编辑吗」「目前系统」「…做了吗」「功能做了吗」也算能力问法。",
       "只看到菜单或页面，不等于对方问的操作已经能做。",
       "实现了就写代码里现在怎么判断、谁能操作、界面上怎么用。判断：已经有了。不要写报障标题和描述。",
       "没有实现就先写「现在没有。这是新功能。」并写清现在最接近的做法，然后再写报障建议。",
@@ -477,7 +477,7 @@ function filingDescription({ question, place, isNew, unsure }) {
 }
 
 function hasStatusFirst(prose) {
-  const text = String(prose || "").trim();
+  const text = stripJudgmentAndFiling(prose);
   if (!text) return false;
   if (/^现在没有。这是新功能/.test(text)) return true;
   if (/^现在可以这样做：/.test(text)) return true;
