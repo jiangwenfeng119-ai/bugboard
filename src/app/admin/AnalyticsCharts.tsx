@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { HoverTip } from "@/components/HoverTip";
 import {
   STATUS_LABEL,
@@ -125,14 +125,35 @@ function TrendPlot({ trend }: { trend: AnalyticsTrend }) {
     x: xAt(index),
     y: yAt(point.count),
   }));
-  const line = coords
-    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
-    .join(" ");
+  const line = monotonePath(coords);
   const area =
-    coords.length > 1
+    line && coords.length > 1
       ? `${line} L ${coords[coords.length - 1].x.toFixed(1)} ${baseline} L ${coords[0].x.toFixed(1)} ${baseline} Z`
       : "";
   const labels = tickIndexes(points.length);
+  const gradId = `bbTrend${useId().replace(/:/g, "")}`;
+  let peakIndex = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    if (points[i].count > points[peakIndex].count) peakIndex = i;
+  }
+
+  function place(index: number, svg: SVGSVGElement) {
+    const rect = svg.getBoundingClientRect();
+    const card = svg.closest(".bb-viz-card");
+    if (!(card instanceof HTMLElement) || rect.width === 0) return null;
+    const cardRect = card.getBoundingClientRect();
+    const point = points[index];
+    const rawX = (xAt(index) / TREND_W) * rect.width + (rect.left - cardRect.left);
+    const y = (yAt(point.count) / TREND_H) * rect.height + (rect.top - cardRect.top);
+    const x = Math.min(Math.max(rawX, 64), cardRect.width - 64);
+    return { index, x, y, hint: point.hint, count: point.count };
+  }
+
+  function show(index: number, svg: SVGSVGElement) {
+    const next = place(index, svg);
+    if (!next) return;
+    setHover((current) => (current?.index === index ? current : next));
+  }
 
   function onMove(event: React.MouseEvent<SVGSVGElement>) {
     if (points.length === 0) return;
@@ -145,16 +166,24 @@ function TrendPlot({ trend }: { trend: AnalyticsTrend }) {
       points.length === 1
         ? 0
         : clamp(Math.round(ratio * (points.length - 1)), 0, points.length - 1);
-    const card = svg.closest(".bb-viz-card");
-    if (!(card instanceof HTMLElement)) return;
-    const cardRect = card.getBoundingClientRect();
-    const point = points[index];
-    const rawX = (xAt(index) / TREND_W) * rect.width + (rect.left - cardRect.left);
-    const y = (yAt(point.count) / TREND_H) * rect.height + (rect.top - cardRect.top);
-    const x = Math.min(Math.max(rawX, 56), cardRect.width - 56);
-    setHover((current) =>
-      current?.index === index ? current : { index, x, y, hint: point.hint, count: point.count }
-    );
+    show(index, svg);
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<SVGSVGElement>) {
+    if (points.length === 0) return;
+    const key = event.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+    event.preventDefault();
+    const current = hover?.index ?? peakIndex;
+    const index =
+      key === "Home"
+        ? 0
+        : key === "End"
+          ? points.length - 1
+          : key === "ArrowRight"
+            ? Math.min(points.length - 1, current + 1)
+            : Math.max(0, current - 1);
+    show(index, event.currentTarget);
   }
 
   return (
@@ -164,11 +193,26 @@ function TrendPlot({ trend }: { trend: AnalyticsTrend }) {
         viewBox={`0 0 ${TREND_W} ${TREND_H}`}
         role="img"
         aria-label={summary}
+        tabIndex={points.length > 0 ? 0 : -1}
         onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
+        onMouseLeave={(event) => {
+          if (event.currentTarget !== document.activeElement) setHover(null);
+        }}
+        onFocus={(event) => {
+          if (points.length > 0) show(hover?.index ?? peakIndex, event.currentTarget);
+        }}
+        onBlur={() => setHover(null)}
+        onKeyDown={onKeyDown}
       >
         <title>{summary}</title>
-        {area ? <path d={area} className="bb-trend-area" /> : null}
+        <defs>
+          <linearGradient id={gradId} className="bb-trend-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.28" />
+            <stop offset="72%" stopColor="currentColor" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {area ? <path d={area} className="bb-trend-area" fill={`url(#${gradId})`} /> : null}
         {values.map((value) => {
           const y = yAt(value);
           return (
@@ -200,9 +244,18 @@ function TrendPlot({ trend }: { trend: AnalyticsTrend }) {
         ) : null}
         {points.length <= 14
           ? coords.map((point, index) => (
-              <circle key={points[index].key} cx={point.x} cy={point.y} r="2.6" className="bb-trend-dot" />
+              <circle key={points[index].key} cx={point.x} cy={point.y} r="2.4" className="bb-trend-dot" />
             ))
-          : null}
+          : peakIndex < coords.length && hover?.index !== peakIndex
+            ? (
+                <circle
+                  cx={coords[peakIndex].x}
+                  cy={coords[peakIndex].y}
+                  r="2.8"
+                  className="bb-trend-dot"
+                />
+              )
+            : null}
         {hover ? (
           <>
             <circle cx={coords[hover.index].x} cy={coords[hover.index].y} r="5.5" className="bb-trend-halo" />
@@ -236,6 +289,9 @@ function TrendPlot({ trend }: { trend: AnalyticsTrend }) {
           <strong>{hover.count} 条</strong>
         </span>
       ) : null}
+      <span className="bb-sr-only" aria-live="polite">
+        {hover ? `${hover.hint}，${hover.count} 条` : ""}
+      </span>
     </div>
   );
 }
@@ -290,10 +346,16 @@ function StatusDonut({ stats }: { stats: ReporterAnalytics }) {
               />
             ))
           )}
-          <text x="70" y="66" textAnchor="middle" className="bb-donut-total">
+          <text x="70" y="64" textAnchor="middle" className="bb-donut-total">
             {activeSlice ? activeSlice.value : total}
           </text>
-          <text x="70" y="86" textAnchor="middle" className="bb-donut-caption">
+          <text
+            x="70"
+            y="84"
+            textAnchor="middle"
+            className="bb-donut-caption"
+            fontSize={activeSlice && activeSlice.label.length > 4 ? 10 : 12}
+          >
             {activeSlice ? activeSlice.label : "提交"}
           </text>
         </svg>
@@ -302,7 +364,11 @@ function StatusDonut({ stats }: { stats: ReporterAnalytics }) {
             <li key={slice.key}>
               <button
                 type="button"
-                className={active === slice.key ? "is-on" : undefined}
+                className={
+                  [active === slice.key ? "is-on" : "", slice.value === 0 ? "is-zero" : ""]
+                    .filter(Boolean)
+                    .join(" ") || undefined
+                }
                 disabled={slice.value === 0}
                 onMouseEnter={() => setActive(slice.key)}
                 onMouseLeave={() => setActive(null)}
@@ -314,11 +380,18 @@ function StatusDonut({ stats }: { stats: ReporterAnalytics }) {
                   style={slice.value === 0 ? undefined : { background: slice.color }}
                   aria-hidden
                 />
-                <span>{slice.label}</span>
+                <span className="bb-donut-name">{slice.label}</span>
+                <span className={slice.value === 0 ? "bb-share is-empty" : "bb-share"} aria-hidden>
+                  {slice.value > 0 ? (
+                    <i style={{ width: `${slice.share}%`, background: slice.color }} />
+                  ) : null}
+                </span>
                 <span className={slice.value === 0 ? "bb-viz-num is-zero" : "bb-viz-num"}>
                   {slice.value}
                 </span>
-                <span className="bb-viz-pct">{slice.share}%</span>
+                <span className="bb-viz-pct">
+                  {slice.value > 0 && slice.share === 0 ? "<1%" : `${slice.share}%`}
+                </span>
               </button>
             </li>
           ))}
@@ -340,18 +413,23 @@ function RankBars({ rows, empty }: { rows: RankItem[]; empty: boolean }) {
   return (
     <div className="bb-viz-body is-rank">
       <ol className="bb-hbar-list">
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <li key={row.key} className="bb-hbar">
-            <HoverTip text={row.name}>
-              <span>{row.name}</span>
-            </HoverTip>
+            <span className="bb-hbar-rank" aria-hidden>
+              {row.rest ? "" : index + 1}
+            </span>
+            <span className="bb-hbar-name">
+              <HoverTip text={row.name}>
+                <span>{row.name}</span>
+              </HoverTip>
+            </span>
+            <span className="bb-viz-num">{row.value}</span>
             <span className="bb-hbar-track" aria-hidden>
               <span
                 className={row.rest ? "bb-hbar-fill is-rest" : "bb-hbar-fill"}
                 style={{ width: `${(row.value / max) * 100}%` }}
               />
             </span>
-            <span className="bb-viz-num">{row.value}</span>
           </li>
         ))}
       </ol>
@@ -413,7 +491,7 @@ function donutPaths(slices: { key: BugStatus; value: number; color: string }[]) 
   let angle = -Math.PI / 2;
   return slices.map((slice) => {
     const sweep = (slice.value / total) * Math.PI * 2;
-    const pad = sweep > 0.2 ? 0.05 : 0;
+    const pad = sweep > 0.12 ? 0.03 : sweep > 0.06 ? 0.012 : 0;
     const start = angle + pad;
     const end = angle + sweep - pad;
     angle += sweep;
@@ -454,7 +532,7 @@ function shareLabels(values: number[]) {
 
 function axisTicks(maxValue: number) {
   const max = Math.max(1, Math.ceil(maxValue));
-  const rough = Math.max(1, max / 3);
+  const rough = Math.max(1, max / 4);
   const exp = Math.pow(10, Math.floor(Math.log10(rough)));
   const fraction = rough / exp;
   const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
@@ -463,6 +541,52 @@ function axisTicks(maxValue: number) {
   const values: number[] = [];
   for (let value = 0; value <= top; value += step) values.push(value);
   return { top, values };
+}
+
+function monotonePath(coords: { x: number; y: number }[]) {
+  const n = coords.length;
+  if (n < 2) return "";
+  const fmt = (value: number) => value.toFixed(1);
+  if (n === 2) {
+    return `M ${fmt(coords[0].x)} ${fmt(coords[0].y)} L ${fmt(coords[1].x)} ${fmt(coords[1].y)}`;
+  }
+  const dx: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    const run = coords[i + 1].x - coords[i].x;
+    dx.push(run);
+    slope.push(run === 0 ? 0 : (coords[i + 1].y - coords[i].y) / run);
+  }
+  const tangent = slope.slice();
+  tangent[n - 1] = slope[n - 2];
+  for (let i = 1; i < n - 1; i += 1) {
+    tangent[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
+  }
+  for (let i = 0; i < n - 1; i += 1) {
+    if (slope[i] === 0) {
+      tangent[i] = 0;
+      tangent[i + 1] = 0;
+      continue;
+    }
+    const a = tangent[i] / slope[i];
+    const b = tangent[i + 1] / slope[i];
+    const hypot = a * a + b * b;
+    if (hypot > 9) {
+      const scale = 3 / Math.sqrt(hypot);
+      tangent[i] = scale * a * slope[i];
+      tangent[i + 1] = scale * b * slope[i];
+    }
+  }
+  let d = `M ${fmt(coords[0].x)} ${fmt(coords[0].y)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const run = dx[i];
+    const c1x = coords[i].x + run / 3;
+    const c1y = coords[i].y + (tangent[i] * run) / 3;
+    const c2x = coords[i + 1].x - run / 3;
+    const c2y = coords[i + 1].y - (tangent[i + 1] * run) / 3;
+    d += ` C ${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(coords[i + 1].x)} ${fmt(coords[i + 1].y)}`;
+  }
+  return d;
 }
 
 function tickIndexes(count: number) {
