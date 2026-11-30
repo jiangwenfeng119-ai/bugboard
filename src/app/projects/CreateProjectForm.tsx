@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { IconPlus } from "@/components/Icons";
+import { IconFolder, IconPlus } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   PROFILE_GROUPS,
   VERIFY_ENV_OPTIONS,
@@ -110,7 +111,9 @@ export function CreateProjectForm() {
             >
               <div className="bb-sheet-head">
                 <div>
-                  <h2 id={titleId}>新建项目</h2>
+                  <SectionTitle id={titleId} size="md" icon={<IconFolder size={22} />}>
+                    新建项目
+                  </SectionTitle>
                   <p className="bb-muted">
                     先填名称即可创建。其余基础信息均为选填：想填就填，也可以留空，后续由
                     Agent 按代码仓库实际情况补全。

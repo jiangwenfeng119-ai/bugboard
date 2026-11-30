@@ -160,7 +160,7 @@ export function assertReleaseSchedule(value: string) {
   const text = value.trim();
   if (!text) return "";
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) {
-    throw new Error("定时要写成 22:00 这样的时间，或留空");
+    throw new Error("定时要写成 19:30 这样的时间，或留空");
   }
   return text;
 }

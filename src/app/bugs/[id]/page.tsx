@@ -4,6 +4,17 @@ import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PriorityMark } from "@/components/PriorityMark";
+import { SectionTitle } from "@/components/SectionTitle";
+import {
+  IconArrowRight,
+  IconBell,
+  IconCapture,
+  IconClip,
+  IconClock,
+  IconCode,
+  IconEye,
+  IconPencil,
+} from "@/components/Icons";
 import { isProjectAdmin } from "@/lib/permissions";
 import { isAdminRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session-guard";
@@ -155,7 +166,7 @@ function EvidenceCard({ bug }: { bug: BugRow }) {
   if (!has) return null;
   return (
     <div className="bb-card bb-section-card">
-      <h2>证据</h2>
+      <SectionTitle icon={<IconCapture size={16} />}>证据</SectionTitle>
       {bug.confidence === "low" && bug.open_question ? (
         <p className="bb-cap-question">{bug.open_question}</p>
       ) : null}
@@ -258,7 +269,7 @@ export default async function BugDetailPage({
       <div className="bb-bug-layout">
         <aside className="bb-bug-aside">
           <div className="bb-card bb-section-card">
-            <h2>下一步</h2>
+            <SectionTitle icon={<IconArrowRight size={16} />}>下一步</SectionTitle>
             <BugActions
               bugId={bug.id}
               status={bug.status}
@@ -276,12 +287,12 @@ export default async function BugDetailPage({
             />
           </div>
           <div className="bb-card bb-section-card">
-            <h2>先看这张</h2>
+            <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
             <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />
           </div>
           {wakeEnabled || wakeLatest ? (
             <div className="bb-card bb-section-card">
-              <h2>分派去修理</h2>
+              <SectionTitle icon={<IconBell size={16} />}>分派去修理</SectionTitle>
               <WakeBugButton
                 bugId={bug.id}
                 canWake={wakeEnabled && bugAwaitingAgent(bug)}
@@ -299,7 +310,7 @@ export default async function BugDetailPage({
         <div className="bb-bug-main">
           <EvidenceCard bug={bug} />
           <section className="bb-card bb-section-card">
-            <h2>对照代码</h2>
+            <SectionTitle icon={<IconCode size={16} />}>对照代码</SectionTitle>
             <AskBeforeReport
               projectId={project.id}
               title=""
@@ -312,12 +323,12 @@ export default async function BugDetailPage({
           </section>
 
           <div className="bb-card bb-section-card">
-            <h2>描述</h2>
+            <SectionTitle icon={<IconPencil size={16} />}>描述</SectionTitle>
             <Prose text={bug.body} empty="（无描述）" />
           </div>
 
           <div className="bb-card bb-section-card">
-            <h2>附件</h2>
+            <SectionTitle icon={<IconClip size={16} />}>附件</SectionTitle>
             {attachments.length === 0 ? (
               <p className="bb-muted" style={{ margin: 0 }}>
                 无附件
@@ -332,7 +343,7 @@ export default async function BugDetailPage({
           </div>
 
           <div className="bb-card bb-section-card">
-            <h2>状态时间线</h2>
+            <SectionTitle icon={<IconClock size={16} />}>状态时间线</SectionTitle>
             <ul className="bb-timeline">
               {events.map((e) => {
                 const eventAtt = getAttachments("status_event", e.id);

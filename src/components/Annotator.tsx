@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { IconPencil } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { straightenStroke, type Stroke, type StrokeTool } from "@/lib/strokes";
 
 type Props = {
@@ -203,7 +205,9 @@ export function Annotator({
           onPointerUp={onPointerUp}
         />
         <aside className="bb-cap-side">
-          <h2>{autoTake ? "圈出这一帧" : "圈出问题"}</h2>
+          <SectionTitle icon={<IconPencil size={16} />}>
+            {autoTake ? "圈出这一帧" : "圈出问题"}
+          </SectionTitle>
           <p className="bb-muted">
             {autoTake ? "画一笔，松手就收下，录屏不停。备注可以不写。" : "画完点「用这张图」，这张图会放进报障。"}
           </p>

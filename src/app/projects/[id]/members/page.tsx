@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { IconUsers } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { isAdminRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session-guard";
 import { listMembers, listUsers } from "@/lib/services";
@@ -23,7 +25,7 @@ export default async function MembersPage({
     <div className="bb-card bb-section-card bb-members">
       <header className="bb-members-head">
         <div>
-          <h2>项目成员</h2>
+          <SectionTitle icon={<IconUsers size={16} />}>项目成员</SectionTitle>
           <p className="bb-muted bb-members-lead">
             普通用户只有在这份名单里才能看见本项目。改报障状态，要在本项目里是管理员。账号管理员可以打开全部项目，并维护这份名单。开户和停用账号仍在管理后台。
           </p>

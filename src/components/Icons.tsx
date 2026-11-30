@@ -336,3 +336,65 @@ export function IconChanges({ size = 16, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconFlow({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
+      <circle cx="3.3" cy="8" r="1.45" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M5.1 8h6.1M9.3 5.5 12.2 8 9.3 10.5"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconBook({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
+      <path
+        d="M2.6 3.1h4.3c.55.55 1.35.55 1.9 0h4.6v9.8H8.8c-.55.5-1.35.5-1.9 0H2.6V3.1Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M8 3.4v9.2" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+export function IconNodes({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
+      <path d="M5.15 10.35 7.15 6.15M8.85 6.05l2.05 4.15M5.35 11.15h5.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="4.15" cy="11.35" r="1.45" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="8" cy="4.45" r="1.45" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="11.9" cy="10.55" r="1.45" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+export function IconClip({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
+      <path
+        d="M10.35 6.15v4.65a2.35 2.35 0 0 1-4.7 0V4.75a1.45 1.45 0 0 1 2.9 0v5.15"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconCode({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" className={className} aria-hidden>
+      <path d="M6.1 4.4 2.7 8l3.4 3.6M9.9 4.4 13.3 8 9.9 11.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

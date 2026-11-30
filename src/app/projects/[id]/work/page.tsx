@@ -1,5 +1,6 @@
 import { Children, type ReactNode } from "react";
 import Link from "next/link";
+import { IconBan, IconCheck, IconMessage, IconWrench } from "@/components/Icons";
 import { StatusBadge } from "@/components/StatusBadge";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTimeShort } from "@/lib/time";
@@ -24,24 +25,24 @@ export default async function ProjectWorkPage({
       </p>
       <div className="bb-work-board">
         <div className="bb-card bb-work-sheet">
-          <Lane id="work-fix" title="该修" empty="现在没有要修的报障。">
+          <Lane id="work-fix" title="该修" icon={<IconWrench size={16} />} empty="现在没有要修的报障。">
             {work.fix.map((bug) => (
               <BugRow key={bug.id} bug={bug} />
             ))}
           </Lane>
         </div>
         <div className="bb-card bb-work-sheet bb-work-rail">
-          <Lane id="work-product" title="该请产品经理" empty="现在没有在等产品经理的单。">
+          <Lane id="work-product" title="该请产品经理" icon={<IconMessage size={16} />} empty="现在没有在等产品经理的单。">
             {work.product.map((bug) => (
               <BugRow key={bug.id} bug={bug} />
             ))}
           </Lane>
-          <Lane id="work-exists" title="已经有了" tone="memory" empty="最近没有判断为已经有了的提问。">
+          <Lane id="work-exists" title="已经有了" icon={<IconCheck size={16} />} tone="memory" empty="最近没有判断为已经有了的提问。">
             {work.exists.map((ask) => (
               <AskRow key={`${ask.created_at}-${ask.question}`} ask={ask} />
             ))}
           </Lane>
-          <Lane id="work-declined" title="已经决定不做" tone="memory" empty="还没有决定不做。">
+          <Lane id="work-declined" title="已经决定不做" icon={<IconBan size={16} />} tone="memory" empty="还没有决定不做。">
             {work.declined.map((decision) => (
               <DecisionRow key={decision.id} decision={decision} />
             ))}
@@ -55,12 +56,14 @@ export default async function ProjectWorkPage({
 function Lane({
   id,
   title,
+  icon,
   empty,
   tone = "action",
   children,
 }: {
   id: string;
   title: string;
+  icon: ReactNode;
   empty: string;
   tone?: "action" | "memory";
   children: ReactNode;
@@ -69,7 +72,12 @@ function Lane({
   return (
     <section className={`bb-work-lane is-${tone}`} aria-labelledby={id}>
       <h2 id={id}>
-        {title}
+        <span className="bb-title-with-icon">
+          <span className="bb-title-icon is-sm" aria-hidden>
+            {icon}
+          </span>
+          <span className="bb-title-text">{title}</span>
+        </span>
         {items.length > 0 ? <span className="bb-work-count">{items.length}</span> : null}
       </h2>
       {items.length === 0 ? (

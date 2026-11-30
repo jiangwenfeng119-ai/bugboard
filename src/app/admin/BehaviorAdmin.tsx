@@ -3,6 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { IconWrench } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   behaviorDefaults,
   describeBehavior,
@@ -84,7 +86,7 @@ function BehaviorList({
     <section className="bb-card bb-section-card bb-dispatch">
       <div className="bb-dispatch-head">
         <div>
-          <h2>行为</h2>
+          <SectionTitle icon={<IconWrench size={16} />}>行为</SectionTitle>
           <p className="bb-muted bb-dispatch-lead">
             每个项目一套协作开关。叫到哪台机器、开不开整理和 Cursor、发布命令和定时，去{" "}
             <a href="/admin?tab=wake">分派给 Agent</a>。
@@ -208,7 +210,9 @@ function BehaviorCreateModal({
       >
         <div className="bb-sheet-head">
           <div>
-            <h2 id={titleId}>新增行为</h2>
+            <SectionTitle id={titleId} size="md" icon={<IconWrench size={22} />}>
+              新增行为
+            </SectionTitle>
             <p className="bb-muted">从还没有行为配置的项目里选一个，改完保存后会出现在清单里。</p>
           </div>
           <button type="button" className="bb-btn bb-btn-ghost" onClick={onClose} disabled={loading}>
@@ -303,7 +307,9 @@ function BehaviorEditor({
     <section className="bb-card bb-section-card bb-dispatch">
       <div className="bb-dispatch-head">
         <div>
-          <h2>{mode === "edit" ? "编辑行为" : "新增行为"}</h2>
+          <SectionTitle icon={<IconWrench size={16} />}>
+            {mode === "edit" ? "编辑行为" : "新增行为"}
+          </SectionTitle>
           <p className="bb-muted bb-dispatch-lead">
             正在改「{project.name}」。叫到哪台机器去{" "}
             <a href={`/admin?tab=wake&project=${project.id}`}>分派给 Agent</a>。

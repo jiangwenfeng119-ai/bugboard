@@ -4,6 +4,8 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { IconMessage, IconWrench } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import type { AskAdminRecord, AskOptimizationRow } from "@/lib/ask-optimize";
 import { judgmentLabel } from "@/lib/ask-core";
 import { formatDateTime } from "@/lib/time";
@@ -68,7 +70,7 @@ export function AsksAdmin({
     <div className="bb-ask-admin">
       <section className="bb-card bb-section-card">
         <div className="bb-section-head">
-          <h2>问答记录</h2>
+          <SectionTitle icon={<IconMessage size={16} />}>问答记录</SectionTitle>
           <button
             type="button"
             className="bb-btn"
@@ -127,7 +129,7 @@ export function AsksAdmin({
       </section>
 
       {selected ? (
-        <RecordDialog title="这条问答" onClose={close} busy={pending !== ""}>
+        <RecordDialog title="这条问答" icon={<IconMessage size={22} />} onClose={close} busy={pending !== ""}>
           <p className="bb-muted">
             {selected.projectName} · {selected.actor} · {formatDateTime(selected.createdAt)} ·{" "}
             {judgmentLabel(selected.judgment) || selected.status}
@@ -155,7 +157,7 @@ export function AsksAdmin({
       ) : null}
 
       <section className="bb-card bb-section-card">
-        <h2>优化记录</h2>
+        <SectionTitle icon={<IconWrench size={16} />}>优化记录</SectionTitle>
         <p className="bb-muted">每次提交都留在这里。点一条在弹窗里看交给处理 Agent 的要求和具体改动，已记下的改动可以回滚。</p>
         {optimizations.length === 0 ? (
           <p className="bb-muted">还没有优化。</p>
@@ -199,7 +201,7 @@ export function AsksAdmin({
       </section>
 
       {selectedOptimization ? (
-        <RecordDialog title="这次优化" onClose={close} busy={pending !== ""}>
+        <RecordDialog title="这次优化" icon={<IconWrench size={22} />} onClose={close} busy={pending !== ""}>
           <p className="bb-muted">
             {OPT_STATUS[selectedOptimization.status] || selectedOptimization.status}
             {selectedOptimization.detail ? ` · ${selectedOptimization.detail}` : ""}
@@ -244,11 +246,13 @@ export function AsksAdmin({
 
 function RecordDialog({
   title,
+  icon,
   onClose,
   busy,
   children,
 }: {
   title: string;
+  icon: ReactNode;
   onClose: () => void;
   busy: boolean;
   children: ReactNode;
@@ -280,7 +284,9 @@ function RecordDialog({
       <button type="button" className="bb-modal-backdrop" aria-label="关闭" onClick={() => (busy ? undefined : onClose())} />
       <div className="bb-modal-card bb-ask-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="bb-sheet-head">
-          <h2 id={titleId}>{title}</h2>
+          <SectionTitle as="h2" id={titleId} size="md" icon={icon}>
+            {title}
+          </SectionTitle>
           <button type="button" className="bb-btn bb-btn-ghost" onClick={onClose} disabled={busy}>
             关闭
           </button>

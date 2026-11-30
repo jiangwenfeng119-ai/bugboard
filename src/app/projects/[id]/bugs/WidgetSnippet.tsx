@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { IconCode } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 
 export function WidgetSnippet({ projectId }: { projectId: number }) {
   const [open, setOpen] = useState(false);
@@ -27,7 +29,7 @@ export function WidgetSnippet({ projectId }: { projectId: number }) {
       {open ? (
         <div className="bb-cap-layer" role="dialog" aria-modal="true" aria-label="网页上报脚本">
           <div className="bb-card bb-widget-card">
-            <h2>嵌到业务网站</h2>
+            <SectionTitle icon={<IconCode size={16} />}>嵌到业务网站</SectionTitle>
             <p className="bb-muted">
               把下面这一行放到被测网页。访客圈图或写一句后，会在这个项目里开一张单。提交人是当前管理员，确认也由这个账号完成。
             </p>

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/EmptyState";
 import { HoverTip } from "@/components/HoverTip";
+import { IconTicket } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   canImmediateRelease,
   changesEmptyDescription,
@@ -272,7 +274,9 @@ export function ChangesPanel({
 
       {canRelease && pendingBugs.length > 0 ? (
         <section className="bb-card bb-section-card bb-change-pending" aria-labelledby="pending-release-heading">
-          <h2 id="pending-release-heading">待发布报障</h2>
+          <SectionTitle id="pending-release-heading" icon={<IconTicket size={16} />}>
+            待发布报障
+          </SectionTitle>
           <p className="bb-muted">
             发布会带上当前全部待发布报障，并一起记入这次变更。
           </p>

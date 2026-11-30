@@ -13,6 +13,8 @@ import {
   type AskStatus,
 } from "@/lib/ask-core";
 import type { Priority } from "@/lib/types";
+import { IconMessage } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { filesFromClipboard, pickAskPictures } from "@/lib/ask-paste";
 import { joinAskSpeech, speechSupported, startLiveSpeech } from "@/components/live-speech";
 import type { PendingFile } from "@/components/AttachmentComposer";
@@ -300,7 +302,9 @@ export function AskBeforeReport({
   return (
     <section className="bb-ask" aria-labelledby={labelId}>
       <div className="bb-ask-head">
-        <h3 id={labelId}>问问项目助理</h3>
+        <SectionTitle as="h3" id={labelId} icon={<IconMessage size={16} />}>
+          问问项目助理
+        </SectionTitle>
         <p>先确认现在能不能做。只回答，不改代码，也不替你提交。</p>
       </div>
 

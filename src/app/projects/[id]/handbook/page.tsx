@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { IconBook, IconCircleCheck, IconMap, IconNodes, IconSearch, IconShield, IconStamp } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { HandbookSection } from "./HandbookSection";
 import { getHandbook } from "@/lib/handbook";
 import { conclusionLabel } from "@/lib/handbook-text";
@@ -34,13 +36,14 @@ export default async function HandbookPage({
       <HandbookSection
         projectId={projectId}
         title="现在怎么用"
+        icon={<IconBook size={16} />}
         field="usage"
         value={handbook.usage}
         canEdit={canEdit}
       />
       <section className="bb-card bb-section-card">
         <div className="bb-section-head">
-          <h2>产品决定</h2>
+          <SectionTitle icon={<IconStamp size={16} />}>产品决定</SectionTitle>
         </div>
         {handbook.decisions.length === 0 ? (
           <p className="bb-muted">还没有产品决定。点可以做或不做之后会出现在这里。</p>
@@ -71,6 +74,7 @@ export default async function HandbookPage({
       <HandbookSection
         projectId={projectId}
         title="给 Agent 的边界"
+        icon={<IconShield size={16} />}
         field="boundaries"
         value={handbook.boundaries}
         canEdit={canEdit}
@@ -78,6 +82,7 @@ export default async function HandbookPage({
       <HandbookSection
         projectId={projectId}
         title="验收与上线"
+        icon={<IconCircleCheck size={16} />}
         field="release_notes"
         value={handbook.release_notes}
         canEdit={canEdit}
@@ -85,7 +90,7 @@ export default async function HandbookPage({
 
       <section className="bb-card bb-section-card">
         <div className="bb-section-head">
-          <h2>功能地图</h2>
+          <SectionTitle icon={<IconMap size={16} />}>功能地图</SectionTitle>
           <RefreshFeatureMap projectId={projectId} />
         </div>
         {featureMap ? (
@@ -101,7 +106,7 @@ export default async function HandbookPage({
 
       <section className="bb-card bb-section-card">
         <div className="bb-section-head">
-          <h2>代码图谱</h2>
+          <SectionTitle icon={<IconNodes size={16} />}>代码图谱</SectionTitle>
           <RefreshCodeGraph projectId={projectId} />
         </div>
         {codeGraph ? (
@@ -129,7 +134,7 @@ export default async function HandbookPage({
 
       {gaps.length > 0 ? (
         <section className="bb-card bb-section-card">
-          <h2>最近被判断为还没有的功能</h2>
+          <SectionTitle icon={<IconSearch size={16} />}>最近被判断为还没有的功能</SectionTitle>
           <ul className="bb-ask-gaps">
             {gaps.map((gap) => (
               <li key={gap.question}>

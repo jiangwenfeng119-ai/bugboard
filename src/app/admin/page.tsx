@@ -3,7 +3,8 @@ import path from "node:path";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { DispatchAdmin } from "@/components/AgentDispatch";
-import { IconBell, IconChart, IconKey, IconMessage, IconPencil, IconUsers, IconWrench } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
+import { IconBell, IconChart, IconKey, IconMessage, IconPencil, IconShield, IconUsers, IconWrench } from "@/components/Icons";
 import {
   askOptimizeQueue,
   listAskAdminRecords,
@@ -77,7 +78,9 @@ export default async function AdminPage({
           <Link href="/projects" className="bb-crumb">
             ← 返回项目
           </Link>
-          <h1>管理后台</h1>
+          <SectionTitle as="h1" size="md" icon={<IconShield size={22} />}>
+            管理后台
+          </SectionTitle>
         </div>
       </div>
 
@@ -102,7 +105,7 @@ export default async function AdminPage({
 
       {tab === "users" ? (
         <section className="bb-card bb-section-card">
-          <h2>用户</h2>
+          <SectionTitle icon={<IconUsers size={16} />}>用户</SectionTitle>
           <UsersAdmin
             users={listUsers(identity)}
             currentUserId={identity.userId}
@@ -113,7 +116,7 @@ export default async function AdminPage({
 
       {tab === "keys" ? (
         <section className="bb-card bb-section-card bb-keys-panel">
-          <h2>API Key</h2>
+          <SectionTitle icon={<IconKey size={16} />}>API Key</SectionTitle>
           <ApiKeysAdmin
             keys={listApiKeys(identity).map((k) => {
               const projectIds = (

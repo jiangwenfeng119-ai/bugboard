@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 import { HoverTip } from "@/components/HoverTip";
+import { IconChart } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   STATUS_LABEL,
   type AnalyticsTrend,
@@ -82,7 +84,7 @@ function VizCard({
   return (
     <section className="bb-card bb-section-card bb-viz-card">
       <div className="bb-section-head">
-        <h2>{title}</h2>
+        <SectionTitle icon={<IconChart size={16} />}>{title}</SectionTitle>
         <span className="bb-viz-meta">{meta}</span>
       </div>
       {children}

@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { IconMinus } from "@/components/Icons";
+import { IconMinus, IconUsers } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { isSuperAdminRole, roleLabel } from "@/lib/roles";
 
 type User = {
@@ -294,7 +295,9 @@ function UserEditDialog({
       <button type="button" className="bb-modal-backdrop" aria-label="关闭编辑" onClick={() => (loading ? undefined : onClose())} />
       <div className="bb-modal-card is-compact" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="bb-sheet-head">
-          <h2 id={titleId}>编辑用户</h2>
+          <SectionTitle id={titleId} size="md" icon={<IconUsers size={22} />}>
+            编辑用户
+          </SectionTitle>
           <button type="button" className="bb-btn bb-btn-ghost" onClick={onClose} disabled={loading}>
             关闭
           </button>

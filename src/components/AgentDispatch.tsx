@@ -13,6 +13,8 @@ import type {
   ProjectAgentHealth,
 } from "@/lib/dispatch";
 import { AGENT_MONITOR_POLL_MS } from "@/lib/agent-monitor";
+import { IconBell, IconEye } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { explainDispatchDetail } from "@/lib/dispatch-detail";
 import { formatDateTimeShort } from "@/lib/time";
 import { wakeButtonView } from "@/lib/wake-ui";
@@ -225,7 +227,9 @@ function AgentStatusMonitor({
     <div className="bb-agent-monitor">
       <div className="bb-agent-monitor-head">
         <div>
-          <h3 className="bb-agent-monitor-title">Agent 状态</h3>
+          <SectionTitle as="h3" className="bb-agent-monitor-title" icon={<IconEye size={16} />}>
+            Agent 状态
+          </SectionTitle>
           <p className="bb-muted bb-agent-monitor-lead">
             每 {Math.round(AGENT_MONITOR_POLL_MS / 1000)}{" "}
             秒自动检查一次。本机看叫醒服务能不能连上；云端看密钥和项目资料里的代码仓是否齐。绿色是可用，红色是不可用或未配齐。
@@ -382,7 +386,7 @@ function DispatchList({
       <AgentStatusMonitor onHealth={setMonitor} />
       <div className="bb-dispatch-head">
         <div>
-          <h2>分派给 Agent</h2>
+          <SectionTitle icon={<IconBell size={16} />}>分派给 Agent</SectionTitle>
           <p className="bb-muted bb-dispatch-lead">
             每个项目一套。整理走查只发给本机 Agent。修理报障可以发给本机 Agent、Cursor 云端 Agent，或两个都发。上面和下面的绿色表示当前可用，红色表示已启用但连不上或还没配齐；灰色「未启用」只表示这个项目没打开对应开关。
           </p>
@@ -683,7 +687,9 @@ function DispatchEditor({
     <section className="bb-card bb-section-card bb-dispatch">
       <div className="bb-dispatch-head">
         <div>
-          <h2>{mode === "create" ? "新建分派" : "编辑分派"}</h2>
+          <SectionTitle icon={<IconBell size={16} />}>
+            {mode === "create" ? "新建分派" : "编辑分派"}
+          </SectionTitle>
           <p className="bb-muted bb-dispatch-lead">
             {mode === "edit" && project ? `项目：${project.name}。` : "选一个还没有配置的项目。"}
             整理走查和修理报障是两件活，分开开关。本机地址两件活共用；Cursor 云端 Agent 只修理报障。
@@ -958,11 +964,11 @@ function DispatchEditor({
             className="bb-input"
             value={releaseSchedule}
             onChange={(event) => setReleaseSchedule(event.target.value)}
-            placeholder="22:00"
+            placeholder="19:30"
             spellCheck={false}
           />
           <p className="bb-field-hint">
-            留空则不参加定时。在有代码仓的电脑上用 cron 于 22:00 执行{" "}
+            留空则不参加定时。在有代码仓的电脑上用 cron 于 19:30 执行{" "}
             <code>node scripts/release-runner.mjs --schedule</code>
             。Bugboard 在 Docker 里时不要在容器内跑这条命令。
           </p>

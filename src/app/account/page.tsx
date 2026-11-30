@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { IconKey } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { requireUser } from "@/lib/session-guard";
 import { PasswordForm } from "./PasswordForm";
 
@@ -20,7 +22,9 @@ export default async function AccountPage() {
             <Link href="/projects" className="bb-crumb">
               ← 返回项目
             </Link>
-            <h1>修改密码</h1>
+            <SectionTitle as="h1" size="md" icon={<IconKey size={22} />}>
+              修改密码
+            </SectionTitle>
             <p className="bb-muted" style={{ margin: "0.45rem 0 0" }}>
               当前账号 {identity.username}。保存后这次登录仍然有效，下次请用新密码登录。
             </p>

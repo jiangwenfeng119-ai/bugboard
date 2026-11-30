@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { IconArrowRight } from "@/components/Icons";
+import { IconArrowRight, IconUsers } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { StatIcon } from "@/components/StatIcon";
 import {
   reporterProjectOverflow,
@@ -144,7 +145,7 @@ export function AnalyticsAdmin({ stats }: { stats: ReporterAnalytics }) {
       <AnalyticsCharts stats={stats} />
 
       <section className="bb-card bb-section-card">
-        <h2>按报障人</h2>
+        <SectionTitle icon={<IconUsers size={16} />}>按报障人</SectionTitle>
         {rows.length === 0 ? (
           <p className="bb-muted" style={{ margin: "0.2rem 0 0" }}>
             {stats.totals.total === 0

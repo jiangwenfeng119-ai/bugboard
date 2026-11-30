@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { IconFlow, IconPlus } from "@/components/Icons";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { SectionTitle } from "@/components/SectionTitle";
 import { TestHandbookEmptyNote } from "./TestHandbookEmptyNote";
 import {
   buildTestBugPrefill,
@@ -108,7 +110,7 @@ export function TestHandbookBoard({
             });
           }}
         >
-          <h2>添加流程</h2>
+          <SectionTitle icon={<IconPlus size={16} />}>添加流程</SectionTitle>
           <div className="bb-field">
             <label className="bb-label" htmlFor="test-flow-title">
               流程标题
@@ -129,7 +131,7 @@ export function TestHandbookBoard({
       ) : null}
       {data.flows.map((flow) => (
         <section key={flow.id} className="bb-card bb-section-card">
-          <h2>{flow.title}</h2>
+          <SectionTitle icon={<IconFlow size={16} />}>{flow.title}</SectionTitle>
           {canEdit ? (
             <FlowEditor
               projectId={projectId}
@@ -299,7 +301,7 @@ function StepCreator({
         });
       }}
     >
-      <h3>添加步骤</h3>
+      <SectionTitle as="h3" icon={<IconPlus size={16} />}>添加步骤</SectionTitle>
       <div className="bb-field">
         <input className="bb-input" value={title} onChange={(event) => setTitle(event.target.value)} required maxLength={200} placeholder="步骤标题" />
       </div>

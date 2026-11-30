@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClock, IconPencil, IconSearch, IconWrench } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   ADMIN_AGENT_PROMPT,
   RELEASE_AGENT_PROMPT,
@@ -97,7 +98,7 @@ export function AgentPromptsAdmin() {
     <>
       <section className="bb-card bb-section-card">
         <h2 className="bb-title-with-icon">
-          <span className="bb-title-icon" aria-hidden>
+          <span className="bb-title-icon is-sm" aria-hidden>
             <IconPencil size={16} />
           </span>
           给 Agent 的提示词
@@ -128,7 +129,7 @@ export function AgentPromptsAdmin() {
             <div className="bb-prompt-head">
               <div>
                 <h2 className="bb-title-with-icon">
-                  <span className="bb-title-icon" aria-hidden>
+                  <span className="bb-title-icon is-sm" aria-hidden>
                     <Icon size={16} />
                   </span>
                   {item.title}
@@ -231,7 +232,9 @@ function PromptHistoryDialog({
       >
         <div className="bb-sheet-head">
           <div>
-            <h2 id={titleId}>{title}</h2>
+            <SectionTitle id={titleId} size="md" icon={<IconClock size={22} />}>
+              {title}
+            </SectionTitle>
             <p>最近 5 版。点一条查看那一版全文，以及相对上一版改了什么。</p>
           </div>
           <button type="button" className="bb-btn bb-btn-ghost" onClick={onClose}>

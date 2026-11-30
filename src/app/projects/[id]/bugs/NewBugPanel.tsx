@@ -9,6 +9,8 @@ import {
   type PendingFile,
 } from "@/components/AttachmentComposer";
 import { CaptureTools } from "@/components/CaptureTools";
+import { IconTicket } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { BUG_BODY_TEMPLATE, bugBodyUntouched } from "@/lib/bug-body";
 import { TEST_BUG_PREFILL_KEY, type TestBugPrefill } from "@/lib/test-handbook-prefill";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "@/lib/limits";
@@ -188,7 +190,9 @@ export function NewBugPanel({
       >
         <div className="bb-sheet-head">
           <div>
-            <h2 id={titleId}>新建报障</h2>
+            <SectionTitle id={titleId} size="md" icon={<IconTicket size={22} />}>
+              新建报障
+            </SectionTitle>
             <p className="bb-muted">现象清楚就直接写。不确定有没有这个功能，可以先问。</p>
           </div>
           <button type="button" className="bb-btn bb-btn-ghost" onClick={closePanel}>

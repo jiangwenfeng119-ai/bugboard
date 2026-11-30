@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconPencil } from "@/components/Icons";
+import { IconFolder, IconPencil } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import type { ProjectDocument, ProjectDocumentKind } from "@/lib/project-documents";
 import { logoFileError, projectLogoSrc } from "@/lib/project-logo-shared";
 import {
@@ -305,7 +306,9 @@ export function ProjectProfileDialog({
       >
         <div className="bb-sheet-head">
           <div>
-            <h2 id={titleId}>{mode === "edit" ? "编辑项目资料" : "项目资料"}</h2>
+            <SectionTitle id={titleId} size="md" icon={<IconFolder size={22} />}>
+              {mode === "edit" ? "编辑项目资料" : "项目资料"}
+            </SectionTitle>
             <p className="bb-muted">
               {draft.name}
               {draft.code ? ` · ${draft.code}` : ""}

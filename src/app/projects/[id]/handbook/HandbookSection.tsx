@@ -1,18 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Prose } from "@/components/Prose";
+import { SectionTitle } from "@/components/SectionTitle";
 
 export function HandbookSection({
   projectId,
   title,
+  icon,
   field,
   value,
   canEdit,
 }: {
   projectId: number;
   title: string;
+  icon: ReactNode;
   field: "usage" | "boundaries" | "release_notes";
   value: string;
   canEdit: boolean;
@@ -53,7 +56,7 @@ export function HandbookSection({
   return (
     <section className="bb-card bb-section-card">
       <div className="bb-section-head">
-        <h2>{title}</h2>
+        <SectionTitle icon={icon}>{title}</SectionTitle>
         {canEdit && !editing ? (
           <button type="button" className="bb-btn bb-btn-ghost" onClick={start}>
             编辑

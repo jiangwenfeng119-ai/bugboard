@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { PriorityMark } from "@/components/PriorityMark";
+import { SectionTitle } from "@/components/SectionTitle";
 import { StatusBadge } from "@/components/StatusBadge";
 import type { Inbox } from "@/lib/services";
+import type { ReactNode } from "react";
 
 export function InboxSection({
   inbox,
   title = "待我处理",
+  icon,
   headingId = "bb-inbox-title",
   empty = "现在没有需要你处理的报障",
   hideWhenEmpty = false,
 }: {
   inbox: Inbox;
   title?: string;
+  icon: ReactNode;
   headingId?: string;
   empty?: string;
   hideWhenEmpty?: boolean;
@@ -28,7 +32,9 @@ export function InboxSection({
   return (
     <section className="bb-inbox" aria-labelledby={headingId}>
       <div className="bb-inbox-head">
-        <h2 id={headingId}>{title}</h2>
+        <SectionTitle id={headingId} icon={icon}>
+          {title}
+        </SectionTitle>
         <span className="bb-inbox-total">{inbox.total}</span>
       </div>
       {inbox.groups.map((group) => (

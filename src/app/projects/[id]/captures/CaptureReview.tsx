@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { IconCapture, IconChanges, IconMessage } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   phrasesFromQuote,
   quoteFromPhrases,
@@ -518,7 +520,7 @@ export function CaptureReview({ projectId, initial }: { projectId: number; initi
     <div className="bb-cap-review">
       <div className="bb-cap-review-head">
         <div>
-          <h2>{initial.title}</h2>
+          <SectionTitle icon={<IconCapture size={16} />}>{initial.title}</SectionTitle>
           <p className="bb-muted">
             J 下一条，K 上一条。
             {initial.truncated ? " 录像接近 50MB，已提前停下。" : ""}
@@ -577,7 +579,7 @@ export function CaptureReview({ projectId, initial }: { projectId: number; initi
               ) : null}
               <div className="bb-cap-pick-block">
                 <div className="bb-cap-pick-bar">
-                  <h3>原话</h3>
+                  <SectionTitle as="h3" icon={<IconMessage size={16} />}>原话</SectionTitle>
                 </div>
                 <p className="bb-field-hint">
                   点一句就选中，可以拆成下一条。再点一次变灰，这句就不进这张单。按住 Shift 再点，中间一起留下。
@@ -704,7 +706,7 @@ export function CaptureReview({ projectId, initial }: { projectId: number; initi
               ) : null}
               <div className="bb-cap-pick-block">
                 <div className="bb-cap-pick-bar">
-                  <h3>步骤</h3>
+                  <SectionTitle as="h3" icon={<IconChanges size={16} />}>步骤</SectionTitle>
                 </div>
                 {stepRows.length ? (
                   <p className="bb-field-hint">点一下就不要这条步骤。双击改字。</p>

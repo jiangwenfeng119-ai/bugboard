@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { IconPlus, IconUsers } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { roleLabel } from "@/lib/roles";
 
 type Member = {
@@ -85,7 +87,9 @@ export function MembersManager({
     <div className="bb-members-body">
       <section className="bb-members-add-block" aria-labelledby="members-add-heading">
         <div className="bb-members-block-head">
-          <h3 id="members-add-heading">添加成员</h3>
+          <SectionTitle as="h3" id="members-add-heading" icon={<IconPlus size={16} />}>
+            添加成员
+          </SectionTitle>
           <p className="bb-muted">
             从已开户且未加入本项目的用户里勾选，再指定项目角色。
           </p>
@@ -135,7 +139,9 @@ export function MembersManager({
 
       <section className="bb-members-list-block" aria-labelledby="members-list-heading">
         <div className="bb-members-block-head">
-          <h3 id="members-list-heading">当前成员</h3>
+          <SectionTitle as="h3" id="members-list-heading" icon={<IconUsers size={16} />}>
+            当前成员
+          </SectionTitle>
           <p className="bb-muted">
             改角色即时生效。移除后，普通用户将看不到本项目；账号管理员仍能打开，但不能再改报障状态。
           </p>

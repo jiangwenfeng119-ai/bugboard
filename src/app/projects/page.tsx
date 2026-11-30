@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { EmptyState } from "@/components/EmptyState";
-import { IconArrowRight, IconFolder } from "@/components/Icons";
+import { IconArrowRight, IconFolder, IconInbox, IconTicket } from "@/components/Icons";
 import { projectLogoSrc } from "@/lib/project-logo-shared";
 import { resolveProjectSort, sortProjects } from "@/lib/project-sort";
 import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
@@ -106,10 +106,11 @@ export default async function ProjectsPage({
         </div>
       </div>
 
-      <InboxSection inbox={inbox} />
+      <InboxSection inbox={inbox} icon={<IconInbox size={16} />} />
       <InboxSection
         inbox={mine}
         title="我提交的"
+        icon={<IconTicket size={16} />}
         headingId="bb-mine-title"
         hideWhenEmpty
       />

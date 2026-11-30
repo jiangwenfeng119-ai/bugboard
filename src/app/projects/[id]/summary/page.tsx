@@ -9,7 +9,8 @@ import {
   type DayCountSeries,
 } from "@/lib/types";
 import { StatIcon } from "@/components/StatIcon";
-import { IconChart, IconUsers } from "@/components/Icons";
+import { IconChart, IconTicket, IconUsers } from "@/components/Icons";
+import { SectionTitle } from "@/components/SectionTitle";
 import { TrendChart } from "../TrendChart";
 import { SeriesChart, SeriesLegend, type ChartSeries } from "../SeriesChart";
 import { DaysSwitcher } from "../DaysSwitcher";
@@ -94,7 +95,7 @@ export default async function ProjectSummaryPage({
       <div className="bb-summary-grid">
         <section className="bb-card bb-section-card bb-summary-stock">
           <div className="bb-section-head">
-            <h2>当前状态</h2>
+            <SectionTitle icon={<IconTicket size={16} />}>当前状态</SectionTitle>
             {hiddenZeros > 0 || showAll ? (
               <p className="bb-summary-toggle-line">
                 {showAll ? (
