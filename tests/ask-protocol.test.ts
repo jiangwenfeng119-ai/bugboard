@@ -534,7 +534,7 @@ describe("ask protocol", () => {
     expect(fromMap).toContain("侧边栏「会员积分」（/points）");
     expect(
       draftAskAnswer({ question: "功能地图在哪里", documents: "", hits: [] })
-    ).toContain("「地图」页");
+    ).toContain("「手册」页");
   });
 
   it("answers whether an option exists instead of asking the reporter to file first", () => {

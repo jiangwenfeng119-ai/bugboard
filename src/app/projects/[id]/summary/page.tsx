@@ -91,89 +91,81 @@ export default async function ProjectSummaryPage({
 
   return (
     <div className="bb-summary">
-      <section className="bb-summary-stock bb-summary-span">
-        <div className="bb-section-head">
-          <h2>当前状态</h2>
-          {hiddenZeros > 0 || showAll ? (
-            <p className="bb-summary-toggle-line">
-              {showAll ? (
-                <Link
-                  className="bb-summary-toggle"
-                  href={summaryHref(id, { daysQuery })}
-                >
-                  收起为零的状态
-                </Link>
-              ) : (
-                <>
-                  已收起 {hiddenZeros} 个为零的状态。{" "}
+      <div className="bb-summary-grid">
+        <section className="bb-card bb-section-card bb-summary-stock">
+          <div className="bb-section-head">
+            <h2>当前状态</h2>
+            {hiddenZeros > 0 || showAll ? (
+              <p className="bb-summary-toggle-line">
+                {showAll ? (
                   <Link
                     className="bb-summary-toggle"
-                    href={summaryHref(id, { daysQuery, showAll: true })}
+                    href={summaryHref(id, { daysQuery })}
                   >
-                    查看全部状态
+                    收起为零的状态
                   </Link>
-                </>
-              )}
-            </p>
-          ) : null}
-        </div>
-        <p className="bb-stock-note">这些是现在账上的单数，不随时间窗变化。</p>
-        <div className="bb-stock-board">
-          {totalEntry ? (
-            <div className="bb-stock-group">
-              <h3>全部</h3>
-              <div className="bb-stat-grid">
-                <StatLink projectId={id} entry={totalEntry} />
+                ) : (
+                  <>
+                    已收起 {hiddenZeros} 个为零的状态。{" "}
+                    <Link
+                      className="bb-summary-toggle"
+                      href={summaryHref(id, { daysQuery, showAll: true })}
+                    >
+                      查看全部状态
+                    </Link>
+                  </>
+                )}
+              </p>
+            ) : null}
+          </div>
+          <p className="bb-stock-note">这些是现在账上的单数，不随时间窗变化。</p>
+          <div className="bb-stock-board">
+            {totalEntry ? (
+              <div className="bb-stock-group">
+                <h3>全部</h3>
+                <div className="bb-stat-grid">
+                  <StatLink projectId={id} entry={totalEntry} />
+                </div>
               </div>
-            </div>
-          ) : null}
-          {statusGroups.map((group) => (
-            <div key={group.label} className="bb-stock-group">
-              <h3>{group.label}</h3>
-              <div className="bb-stat-grid">
-                {group.entries.map((entry) => (
-                  <StatLink key={entry.key} projectId={id} entry={entry} />
-                ))}
+            ) : null}
+            {statusGroups.map((group) => (
+              <div key={group.label} className="bb-stock-group">
+                <h3>{group.label}</h3>
+                <div className="bb-stat-grid">
+                  {group.entries.map((entry) => (
+                    <StatLink key={entry.key} projectId={id} entry={entry} />
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
 
-      <div className="bb-card bb-section-card bb-summary-trend bb-summary-span">
-        <div className="bb-section-head">
-          <h2 className="bb-title-with-icon">
-            <span className="bb-title-icon is-sm" aria-hidden>
-              <IconChart size={16} />
+        <div className="bb-card bb-section-card bb-summary-trend">
+          <div className="bb-section-head">
+            <h2 className="bb-title-with-icon">
+              <span className="bb-title-icon is-sm" aria-hidden>
+                <IconChart size={16} />
+              </span>
+              趋势
+            </h2>
+            <DaysSwitcher projectId={Number(id)} days={days} showAll={showAll} />
+          </div>
+          <TrendChart created={stats.created} inflow={stats.inflow} />
+          <div className="bb-chart-legend bb-series-legend">
+            <span>
+              <i className="bb-legend-line" aria-hidden /> 每日新建
+              <b>{createdTotal}</b>
             </span>
-            趋势
-          </h2>
-          <DaysSwitcher projectId={Number(id)} days={days} showAll={showAll} />
-        </div>
-        <TrendChart created={stats.created} inflow={stats.inflow} />
-        <div className="bb-chart-legend bb-series-legend">
-          <span>
-            <i className="bb-legend-line" aria-hidden /> 每日新建
-            <b>{createdTotal}</b>
-          </span>
-          <span>
-            <i className="bb-legend-bar" aria-hidden /> 待处理流入
-            <b>{pendingInflow}</b>
-          </span>
-        </div>
-        <p className="bb-chart-note">
-          折线为每日新建；柱状为进入「待处理」的次数（含打回）。状态和人员图共用这个时间窗。
-        </p>
-      </div>
-
-      <div className="bb-summary-charts">
-        <TrendBlock title="状态流入" icon={<IconChart size={16} />} wide>
-          <SeriesChart days={daysList} series={statusSeries} title="状态流入" />
-          <SeriesLegend series={statusSeries} />
+            <span>
+              <i className="bb-legend-bar" aria-hidden /> 待处理流入
+              <b>{pendingInflow}</b>
+            </span>
+          </div>
           <p className="bb-chart-note">
-            每天进入该状态的次数，含打回和异议。这是流入，不是当天还留在该状态的单量。
+            折线为每日新建；柱状为进入「待处理」的次数（含打回）。状态和人员图共用这个时间窗。
           </p>
-        </TrendBlock>
+        </div>
 
         <PeopleTrend
           title="按提报人"
@@ -190,6 +182,14 @@ export default async function ProjectSummaryPage({
           caption="每人每天推动的状态变更，不含建单。"
         />
       </div>
+
+      <TrendBlock title="状态流入" icon={<IconChart size={16} />}>
+        <SeriesChart days={daysList} series={statusSeries} title="状态流入" />
+        <SeriesLegend series={statusSeries} />
+        <p className="bb-chart-note">
+          每天进入该状态的次数，含打回和异议。这是流入，不是当天还留在该状态的单量。
+        </p>
+      </TrendBlock>
     </div>
   );
 }
@@ -265,16 +265,14 @@ function PeopleTrend({
 function TrendBlock({
   title,
   icon,
-  wide,
   children,
 }: {
   title: string;
   icon: ReactNode;
-  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className={`bb-card bb-section-card${wide ? " is-wide" : ""}`}>
+    <section className="bb-card bb-section-card">
       <h2 className="bb-title-with-icon">
         <span className="bb-title-icon is-sm" aria-hidden>
           {icon}

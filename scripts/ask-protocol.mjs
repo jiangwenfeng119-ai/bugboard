@@ -829,10 +829,10 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
   const focusNames = existenceFocusNames(question);
   const asked = String(question || "").trim().slice(0, 80) || "这个问题";
   if (/功能地图/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
-    return ["功能地图在这个项目的「地图」页。", "判断：已经有了"].join("\n");
+    return ["功能地图在这个项目的「手册」页。", "判断：已经有了"].join("\n");
   }
   if (/代码图谱/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
-    return ["代码图谱在这个项目的「地图」页，功能地图下面。", "判断：已经有了"].join("\n");
+    return ["代码图谱在这个项目的「手册」页，功能地图下面。", "判断：已经有了"].join("\n");
   }
   const files = (Array.isArray(graphFiles) ? graphFiles : [])
     .map((file) => String(file || "").trim())

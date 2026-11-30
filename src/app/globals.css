@@ -3081,7 +3081,7 @@ a.bb-stat {
 }
 
 .bb-summary > *,
-.bb-summary-charts > * {
+.bb-summary-grid > * {
   min-width: 0;
 }
 
@@ -3651,6 +3651,17 @@ button.bb-pill-toggle:focus-visible {
   align-items: start;
 }
 
+.bb-summary-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.bb-summary-grid > .bb-section-card {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
 .bb-summary-stock {
   display: grid;
   gap: 0.85rem;
@@ -3737,31 +3748,26 @@ button.bb-pill-toggle:focus-visible {
   }
 }
 
-.bb-summary-span {
-  grid-column: 1 / -1;
-}
-
 .bb-summary > .bb-section-card {
   margin-bottom: 0;
 }
 
-.bb-summary-charts {
-  display: grid;
-  gap: 1rem;
-  grid-column: 1 / -1;
-}
-
-.bb-summary-charts > .bb-section-card {
-  margin-bottom: 0;
-}
-
 @media (min-width: 1180px) {
-  .bb-summary-charts {
+  .bb-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .bb-summary-charts > .is-wide {
-    grid-column: 1 / -1;
+  .bb-summary-grid .bb-stat {
+    flex: 0 0 8.75rem;
+    width: 8.75rem;
+  }
+
+  .bb-summary-grid .bb-stat strong {
+    font-size: clamp(1.45rem, 1.2rem + 0.6vw, 1.85rem);
+  }
+
+  .bb-summary-grid .bb-stock-board {
+    gap: 0.85rem 1.15rem;
   }
 }
 

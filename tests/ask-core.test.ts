@@ -147,7 +147,7 @@ describe("ask core", () => {
       featureMap: "手册：/manual，src/app/manual/page.tsx",
     });
     expect(prompt).toContain("src/app/manual/page.tsx");
-    expect(prompt).toContain("「地图」页");
+    expect(prompt).toContain("「手册」页");
     expect(prompt).toContain("不要再搜索仓库");
     expect(prompt).toContain("当前还没有生成");
     const withGraph = buildAskPrompt({
@@ -169,7 +169,7 @@ describe("ask core", () => {
       notes: "",
       question: "功能地图在哪",
     });
-    expect(missing).toContain("「地图」页，当前还没有整理好");
+    expect(missing).toContain("「手册」页，当前还没有整理好");
   });
 
   it("leaves the ask prompt unchanged until a handbook section or decision exists", () => {
@@ -194,7 +194,7 @@ describe("ask core", () => {
     expect(plain).not.toContain("判断：已经决定不做");
     const withUsage = buildAskPrompt({ ...base, usage: "积分在「我的」" });
     expect(withUsage).toContain("项目手册「现在怎么用」（功能入口以此为准）：\n积分在「我的」");
-    expect(withUsage).toContain("功能入口以手册「现在怎么用」为准，地图只作补充。");
+    expect(withUsage).toContain("功能入口以手册「现在怎么用」为准，功能地图只作补充。");
     expect(withUsage).toContain("当前还没有整理好");
   });
 
