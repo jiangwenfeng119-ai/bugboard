@@ -190,6 +190,10 @@ describe("agent prompts", () => {
     expect(RELEASE_AGENT_PROMPT).toContain("不必介入");
     expect(RELEASE_AGENT_PROMPT).toContain("不连坐");
     expect(RELEASE_AGENT_PROMPT).toContain("不要猜测它本来是哪个提交");
+    expect(RELEASE_AGENT_PROMPT).toContain("前 12 位");
+    expect(RELEASE_AGENT_PROMPT).toContain("前 8 位");
+    expect(RELEASE_AGENT_PROMPT).toContain("同一条发布命令再跑一次");
+    expect(RELEASE_AGENT_PROMPT).toContain("不提交、不 stash、不 reset");
     expect(RELEASE_AGENT_PROMPT).toContain("release-worktrees");
     expect(RELEASE_AGENT_PROMPT).toContain("已发布");
     expect(RELEASE_AGENT_PROMPT).toContain("旧测试还在用改之前的做法");
@@ -247,10 +251,11 @@ describe("agent prompt revisions", () => {
     });
     expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("测试失败先改到通过");
     expect(AGENT_PROMPT_REVISIONS.release[0]).toMatchObject({
-      version: 6,
-      changes: expect.stringContaining("没有待发布也要推"),
+      version: 7,
+      changes: expect.stringContaining("前 8 位"),
     });
-    expect(AGENT_PROMPT_REVISIONS.release[1].text).not.toContain("没有待发布也要推");
+    expect(AGENT_PROMPT_REVISIONS.release[1].text).toContain("没有待发布也要推");
+    expect(AGENT_PROMPT_REVISIONS.release[1].text).not.toContain("前 12 位");
   });
 
   it("still names the project on older user and admin prompts", () => {
