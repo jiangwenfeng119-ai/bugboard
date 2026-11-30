@@ -13,6 +13,7 @@ import {
   documentExcerpt,
   emptyAskView,
   normalizeQuestion,
+  shouldReuseAskCache,
   wakeFailureText,
   storedAskJudgment,
   type AskJudgment,
@@ -198,13 +199,16 @@ export function readAsk(identity: Identity, projectId: number, runId: number) {
 
 function cachedAnswer(row: AskRow, sha: string) {
   if (!sha || row.force) return undefined;
-  return getDb()
+  const hit = getDb()
     .prepare(
       `SELECT * FROM ask_runs
        WHERE project_id = ? AND question_norm = ? AND mirror_sha = ? AND status = 'done' AND id != ?
        ORDER BY id DESC LIMIT 1`
     )
     .get(row.project_id, row.question_norm, sha, row.id) as AskRow | undefined;
+  if (!hit) return undefined;
+  if (!shouldReuseAskCache(row.question, hit.answer)) return undefined;
+  return hit;
 }
 
 function copyCache(row: AskRow, hit: AskRow, sha: string) {

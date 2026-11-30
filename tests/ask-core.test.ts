@@ -13,12 +13,28 @@ import {
   parseFilingAdvice,
   parseJudgment,
   redactAskText,
+  shouldReuseAskCache,
 } from "../src/lib/ask-core";
 
 describe("ask core", () => {
   it("normalizes a repeated question and redacts secrets", () => {
     expect(normalizeQuestion("  积分入口在哪？ \n")).toBe(normalizeQuestion("积分入口在哪？"));
     expect(redactAskText("用 bb_secret 和 Bearer abc.def")).toBe("用 bb_[redacted] 和 Bearer [redacted]");
+  });
+
+  it("refuses to reuse ask cache that still opens with a premature filing line", () => {
+    expect(
+      shouldReuseAskCache(
+        "开采购退货单里面，采购渠道可以自己编辑吗？",
+        "这需要报障。请写清：哪个页面、做了什么、你希望怎样。\n判断：建议报障",
+      ),
+    ).toBe(false);
+    expect(
+      shouldReuseAskCache("开采购退货单里面，采购渠道可以自己编辑吗？", "判断：建议报障\n还确认不了\n判断：没有把握"),
+    ).toBe(false);
+    expect(
+      shouldReuseAskCache("积分入口在哪", "现在可以这样做：\n侧边栏「积分」\n判断：已经有了"),
+    ).toBe(true);
   });
 
   it("reads the judgment from the last line and fills an untouched report", () => {

@@ -494,9 +494,25 @@ function statusCheckKind(question) {
   return "";
 }
 
+function stripJudgmentAndFiling(prose) {
+  const kept = [];
+  for (const line of String(prose || "").split(/\r?\n/)) {
+    const text = line.trim();
+    if (/^判断[:：]/.test(text)) break;
+    if (/^标题[:：]/.test(text)) break;
+    if (/^描述[:：]/.test(text)) break;
+    if (/^优先级[:：]/.test(text)) break;
+    if (/^附件[:：]/.test(text)) break;
+    if (/^这需要报障/.test(text)) continue;
+    kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
+
 function unsureStatusRewrite(question, prose) {
-  const place = placeFromAdvice(prose);
-  const seen = String(prose || "").match(/应用里能看到「[^」]+」[。.]?/);
+  const clean = stripJudgmentAndFiling(prose);
+  const place = placeFromAdvice(clean) || placeFromAdvice(prose);
+  const seen = String(clean || "").match(/应用里能看到「[^」]+」[。.]?/);
   const kind = statusCheckKind(question);
   const tip =
     kind === "existence"
@@ -504,13 +520,13 @@ function unsureStatusRewrite(question, prose) {
       : kind === "behavior"
         ? "这一问是在核对现在会怎样。还没对照到代码里的做法，不能直接报障。"
         : "这一问是在核对现在能不能做。还没对照到代码里的做法，不能直接报障。";
-  return [
-    seen?.[0] || (place ? `应用里能看到「${place}」。` : String(prose || "").split("\n")[0] || ""),
-    tip,
-    "判断：没有把握",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const opener =
+    seen?.[0] ||
+    (place ? `应用里能看到「${place}」。` : "") ||
+    (/^现在可以这样做：|^现在没有。这是新功能|^这是现有功能坏了|^还确认不了/.test(clean)
+      ? clean.split("\n")[0]
+      : "");
+  return [opener, tip, "判断：没有把握"].filter(Boolean).join("\n");
 }
 
 function rewritePrematureFiling(question, answer) {

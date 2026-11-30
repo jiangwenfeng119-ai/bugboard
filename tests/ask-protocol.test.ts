@@ -670,6 +670,15 @@ describe("ask protocol", () => {
     const brief = appendDeepBrief({ prompt: `<question>\n${question}\n</question>`, tableAnswer: answer });
     expect(brief).toContain("先正面回答实现了还是没有");
     expect(brief).toContain("不要用「这需要报障」开头");
+
+    const premature = withFilingAdvice(
+      question,
+      "这需要报障。请写清：哪个页面、做了什么、你希望怎样。\n判断：建议报障",
+    );
+    expect(premature.startsWith("这需要报障")).toBe(false);
+    expect(premature.startsWith("判断：建议报障")).toBe(false);
+    expect(premature).toContain("核对现在能不能做");
+    expect(premature).toMatch(/判断：没有把握\s*$/);
   });
 
   it("treats menus that will not open as a broken feature and looks at the code", () => {

@@ -57,6 +57,16 @@ export function normalizeQuestion(text: string) {
   return text.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+/** Old answers that open with「这需要报障」must not be reused after ask rules change. */
+export function shouldReuseAskCache(_question: string, answer: string) {
+  const text = String(answer || "").trim();
+  if (!text) return false;
+  if (/^这需要报障/.test(text)) return false;
+  const first = text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || "";
+  if (/^判断[:：]\s*建议报障\s*$/.test(first)) return false;
+  return true;
+}
+
 export function assertQuestion(text: string) {
   const question = text.normalize("NFKC").trim();
   if (!question) throw new Error("请先写问题");

@@ -104,6 +104,30 @@ describe("ask store", () => {
     expect(cached.cached).toBe(true);
     expect(cached.answer).toContain("src/points.tsx");
 
+    const stale = await startAsk(
+      admin,
+      projectId,
+      { question: "开采购退货单里面，采购渠道可以自己编辑吗？", threadId: "threadask03" },
+      "http://127.0.0.1:3080/api/ask/callback"
+    );
+    const staleDone = JSON.stringify({
+      runId: stale.id,
+      seq: 1,
+      kind: "done",
+      mirrorSha: "abc1234",
+      text: "这需要报障。请写清：哪个页面、做了什么、你希望怎样。\n判断：建议报障",
+    });
+    acceptAskCallback(staleDone, sign("whsec_test", staleDone));
+    const retry = await startAsk(
+      admin,
+      projectId,
+      { question: "开采购退货单里面，采购渠道可以自己编辑吗？", threadId: "threadask03" },
+      "http://127.0.0.1:3080/api/ask/callback"
+    );
+    const retryProbe = JSON.stringify({ runId: retry.id, seq: 1, kind: "probe", mirrorSha: "abc1234" });
+    expect(acceptAskCallback(retryProbe, sign("whsec_test", retryProbe))).toEqual({ skip: false });
+    expect(readAsk(admin, projectId, retry.id).cached).toBe(false);
+
     const third = await startAsk(
       admin,
       projectId,
