@@ -267,46 +267,6 @@ export default async function BugDetailPage({
       </p>
 
       <div className="bb-bug-layout">
-        <aside className="bb-bug-aside">
-          <div className="bb-card bb-section-card">
-            <SectionTitle icon={<IconArrowRight size={16} />}>下一步</SectionTitle>
-            <BugActions
-              bugId={bug.id}
-              status={bug.status}
-              actions={actions}
-              canSupplement={canSupplement}
-              isAdmin={canHandleBugs}
-              currentPriority={bug.priority}
-              waitCopy={
-                bug.status === "needs_product" ? productWaitCopy(project.product_manager) : ""
-              }
-              retestNote={
-                bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""
-              }
-              brief={brief}
-            />
-          </div>
-          <div className="bb-card bb-section-card">
-            <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
-            <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />
-          </div>
-          {wakeEnabled || wakeLatest ? (
-            <div className="bb-card bb-section-card">
-              <SectionTitle icon={<IconBell size={16} />}>分派去修理</SectionTitle>
-              <WakeBugButton
-                bugId={bug.id}
-                canWake={wakeEnabled && bugAwaitingAgent(bug)}
-                hold={
-                  bug.status === "needs_product"
-                    ? "Agent 已停在这里，不会自己继续。点「可以做」之后会再叫醒它去改。"
-                    : ""
-                }
-                initial={wakeLatest}
-              />
-            </div>
-          ) : null}
-        </aside>
-
         <div className="bb-bug-main">
           <EvidenceCard bug={bug} />
           <section className="bb-card bb-section-card">
@@ -377,6 +337,46 @@ export default async function BugDetailPage({
             </ul>
           </div>
         </div>
+
+        <aside className="bb-bug-aside">
+          <div className="bb-card bb-section-card">
+            <SectionTitle icon={<IconArrowRight size={16} />}>下一步</SectionTitle>
+            <BugActions
+              bugId={bug.id}
+              status={bug.status}
+              actions={actions}
+              canSupplement={canSupplement}
+              isAdmin={canHandleBugs}
+              currentPriority={bug.priority}
+              waitCopy={
+                bug.status === "needs_product" ? productWaitCopy(project.product_manager) : ""
+              }
+              retestNote={
+                bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""
+              }
+              brief={brief}
+            />
+          </div>
+          <div className="bb-card bb-section-card">
+            <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
+            <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />
+          </div>
+          {wakeEnabled || wakeLatest ? (
+            <div className="bb-card bb-section-card">
+              <SectionTitle icon={<IconBell size={16} />}>分派去修理</SectionTitle>
+              <WakeBugButton
+                bugId={bug.id}
+                canWake={wakeEnabled && bugAwaitingAgent(bug)}
+                hold={
+                  bug.status === "needs_product"
+                    ? "Agent 已停在这里，不会自己继续。点「可以做」之后会再叫醒它去改。"
+                    : ""
+                }
+                initial={wakeLatest}
+              />
+            </div>
+          ) : null}
+        </aside>
       </div>
       <Link
         href={`/projects/${project.id}/bugs${listQuery ? `?${listQuery}` : ""}`}

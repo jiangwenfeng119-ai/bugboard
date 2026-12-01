@@ -3860,26 +3860,48 @@ button.bb-pill-toggle:focus-visible {
   gap: 1rem;
 }
 
-.bb-bug-main {
+.bb-bug-main,
+.bb-bug-aside {
   display: flex;
   flex-direction: column;
   gap: 1rem;
   min-width: 0;
 }
 
-.bb-bug-aside {
-  min-width: 0;
-}
-
 .bb-bug-main > .bb-section-card,
 .bb-bug-aside > .bb-section-card {
   margin-bottom: 0;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.bb-bug-main .bb-prose {
+  max-width: none;
+}
+
+.bb-bug-main .bb-attachment-list,
+.bb-bug-main .bb-attachment-list > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bb-bug-main .bb-lightbox-thumb {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.bb-bug-main .bb-evidence-img,
+.bb-bug-main .bb-evidence-video {
+  width: auto;
+  max-width: 100%;
+  height: auto;
 }
 
 @media (min-width: 1100px) {
   .bb-bug-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     align-items: start;
   }
 
