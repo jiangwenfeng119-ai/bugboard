@@ -709,6 +709,29 @@ describe("ask protocol", () => {
     expect(filedTooSoon).toContain("核对现在能不能做");
     expect(filedTooSoon).toMatch(/判断：没有把握\s*$/);
     expect(filedTooSoon).not.toMatch(/判断：建议报障\s*$/);
+
+    const found = draftAskAnswer({
+      question,
+      documents: "",
+      hits: [
+        { path: "CHANGELOG.md", line: "采购退货相关说明" },
+        {
+          path: "apps/mobile/app/purchase-returns.tsx",
+          line: '<FormRow label={tr("采购渠道")} style={styles.formRow}>',
+        },
+        {
+          path: "apps/mobile/app/purchase-returns.tsx",
+          line: '<Chip key={name} selected={channel === name} onPress={() => setChannel(name)}>',
+        },
+      ],
+      excerpts: "",
+    });
+    expect(found).toContain("现在可以这样做：");
+    expect(found).toContain("采购渠道");
+    expect(found).toContain("判断：已经有了");
+    expect(found).not.toContain("这需要报障");
+    expect(found).not.toContain("现在没有。这是新功能");
+    expect(chooseAskPath({ question, tableAnswer: found })).toBe("table");
   });
 
   it("treats 做了吗 as a capability check, not a defect draft", () => {

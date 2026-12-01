@@ -30,6 +30,12 @@ describe("ask core", () => {
       ),
     ).toBe(false);
     expect(
+      shouldReuseAskCache(
+        "开采购退货单里面，采购渠道可以自己编辑吗？",
+        "应用里能看到「采购退货」。\n这需要报障。请写清：在采购退货做了什么、实际怎样。\n判断：建议报障",
+      ),
+    ).toBe(false);
+    expect(
       shouldReuseAskCache("开采购退货单里面，采购渠道可以自己编辑吗？", "判断：建议报障\n还确认不了\n判断：没有把握"),
     ).toBe(false);
     expect(

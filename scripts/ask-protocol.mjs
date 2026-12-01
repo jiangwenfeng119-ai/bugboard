@@ -264,6 +264,7 @@ export function askSearchTerms(question) {
     if (clean.length < 2 || clean.length > 8 || terms.includes(clean)) return;
     terms.push(clean);
   };
+  push(capabilityFocus(text));
   for (const name of existenceFocusNames(text)) push(name);
   for (const name of quotedAskTerms(text)) push(name);
   for (const name of placesIn(question)) push(name);
@@ -304,9 +305,56 @@ export function asksBehaviorConfirm(question) {
 }
 
 function asksForNewCapability(question) {
-  return /增加|新增|加一个|新功能|功能扩展|应做|应该有|希望能|希望增加|希望有|希望在|能否|可以吗/.test(
-    String(question || ""),
+  const text = String(question || "");
+  // 「可以自己编辑吗」is a capability check, not a request for a new feature.
+  if (asksCapability(text)) return /增加|新增|加一个|新功能|功能扩展|应做|应该有|希望能|希望增加|希望有|希望在|需要让|要让|添加/.test(text);
+  return /增加|新增|加一个|新功能|功能扩展|应做|应该有|希望能|希望增加|希望有|希望在|能否|可以吗/.test(text);
+}
+
+export function capabilityFocus(question) {
+  const text = String(question || "");
+  const quoted = quotedAskTerms(text);
+  if (quoted.length) return quoted[quoted.length - 1];
+  // 「采购渠道可以自己编辑吗」→ 采购渠道
+  const before = text.match(/([\u4e00-\u9fffA-Za-z0-9]{2,12})(?:可以|能够)(?:自己|随便|直接)?([\u4e00-\u9fffA-Za-z0-9]{1,8})吗/);
+  if (before?.[1] && !before[1].endsWith("不")) {
+    const field = before[1].replace(/^(开|在|从|把|将|对)/, "").replace(/(里面|里边|中|上|里)$/, "");
+    if (field.length >= 2 && field.length <= 12 && !GENERIC_LABEL.test(field) && !VAGUE_PLACE.test(field)) return field;
+  }
+  const match = text.match(/(?<![不])可以([\u4e00-\u9fffA-Za-z0-9]{1,12})吗/);
+  return String(match?.[1] || "")
+    .replace(/^(自己|随便|直接)/, "")
+    .trim()
+    .slice(0, 12);
+}
+
+function capabilityAnswerFromHits(question, hits) {
+  const focus = capabilityFocus(question);
+  if (!focus) return "";
+  const text = String(question || "");
+  const opened = text.match(/开?([\u4e00-\u9fff]{2,8}?)(?:单|里面|里边|里|中)/);
+  const openedPlace = opened?.[1] ? `${opened[1].replace(/^开/, "")}`.replace(/(单)$/, "") : "";
+  const places = featureWindows(question)
+    .map((name) => name.replace(/^开/, "").replace(/(单|里面|里边|里)$/, ""))
+    .filter((name) => name.length >= 4 && SCREENISH.test(name) && name !== focus);
+  const place =
+    [openedPlace, ...places].filter((name) => name.length >= 2 && name !== focus).sort((a, b) => b.length - a.length)[0] ||
+    "";
+  const codeHits = (hits || []).filter(
+    (hit) => String(hit?.line || "").includes(focus) && /\.(tsx|ts|jsx|js|vue)$/i.test(String(hit?.path || "")),
   );
+  if (!codeHits.length) return "";
+  const pool = codeHits.map((hit) => String(hit.line || "")).join("\n");
+  const shown =
+    /FormRow|label|tr\(|placeholder|Chip|Select|Picker|TextInput|onChangeText|onChange\b/.test(pool) ||
+    codeHits.some((hit) => /FormRow|Chip|TextInput|label/.test(String(hit.line || "")));
+  if (!shown) return "";
+  const typed = /TextInput|textarea|onChangeText/.test(pool);
+  const where = place ? `在「${place}」` : "在对应页面";
+  const how = typed
+    ? `${where}可以填写或修改「${focus}」。`
+    : `${where}可以点选「${focus}」（按本店已配置的选项），不是在单据里自由改字。`;
+  return ["现在可以这样做：", how, "判断：已经有了"].join("\n");
 }
 
 function whereAnswerIsConcrete(answer) {
@@ -322,7 +370,7 @@ export function chooseAskPath({ question, imageCount = 0, tableAnswer = "" }) {
   if (Number(imageCount) > 0) return "deep";
   if (/对照代码|对应代码/.test(text)) return "deep";
   if (looksLikeDefect(text)) return "deep";
-  if (asksCapability(text)) return "deep";
+  if (asksCapability(text)) return clearExistenceAnswer(tableAnswer) ? "table" : "deep";
   if (asksBehaviorConfirm(text)) return "deep";
   if (asksExistence(text)) return clearExistenceAnswer(tableAnswer) ? "table" : "deep";
   if (/应该[\s\S]{0,40}(却|但是|但)/.test(text)) return "deep";
@@ -725,6 +773,23 @@ export function screenLines(source) {
   return lines.join("\n");
 }
 
+function askHitRank(hit) {
+  const pathName = String(hit?.path || "").replace(/\\/g, "/");
+  const line = String(hit?.line || "").trim();
+  let score = 0;
+  if (line) score += 50;
+  if (/\.(tsx|jsx|vue)$/i.test(pathName)) score += 55;
+  else if (/\.(ts|js)$/i.test(pathName)) score += 25;
+  if (/(^|\/)(app|apps\/mobile|apps\/web|frontend|platform\/frontend)\//i.test(pathName)) score += 35;
+  else if (/(^|\/)(src|apps|packages|platform|modules)\//i.test(pathName)) score += 15;
+  if (/FormRow|Chip|TextInput|onChangeText|label=\{|placeholder=/.test(line)) score += 40;
+  if (/(^|\/)(infra\/db|drizzle|seed|migration)/i.test(pathName)) score -= 25;
+  if (/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(pathName)) score -= 80;
+  if (/(^|\/)(docs\/|CHANGELOG|CHECKS\.md|README)/i.test(pathName)) score -= 30;
+  if (!line && /\.(md)$/i.test(pathName)) score -= 20;
+  return score;
+}
+
 export function collectAskHits(dir, terms, git) {
   if (!terms.length || typeof git !== "function") return [];
   const pattern = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
@@ -733,15 +798,24 @@ export function collectAskHits(dir, terms, git) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && terms.some((term) => line.toLowerCase().includes(term.toLowerCase())));
-  const grepped = git(dir, ["grep", "-n", "-I", "-i", "-m", "3", "-E", pattern]);
+  const grepped = git(dir, ["grep", "-n", "-I", "-i", "-E", pattern]);
   const hits = [];
-  for (const name of names) hits.push({ path: name, line: "" });
-  for (const line of String(grepped?.stdout || "").split("\n")) {
-    const match = line.match(/^([^:]+):\d+:(.*)$/);
+  const seen = new Set();
+  const pushHit = (pathName, line) => {
+    const key = `${pathName}\0${line}`;
+    if (!pathName || seen.has(key)) return;
+    if (/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(pathName) && !line) return;
+    seen.add(key);
+    hits.push({ path: pathName, line });
+  };
+  for (const row of String(grepped?.stdout || "").split("\n")) {
+    const match = row.match(/^([^:]+):\d+:(.*)$/);
     if (!match) continue;
-    hits.push({ path: match[1], line: match[2].trim().slice(0, 180) });
+    if (/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(match[1])) continue;
+    pushHit(match[1], match[2].trim().slice(0, 180));
   }
-  return hits.slice(0, 24);
+  for (const name of names) pushHit(name, "");
+  return hits.sort((a, b) => askHitRank(b) - askHitRank(a)).slice(0, 24);
 }
 
 function catalogLine(raw) {
@@ -830,6 +904,10 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
   const asked = String(question || "").trim().slice(0, 80) || "这个问题";
   if (/功能地图/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
     return ["功能地图在这个项目的「手册」页。", "判断：已经有了"].join("\n");
+  }
+  if (asksCapability(question) && !asksForNewCapability(question)) {
+    const fromHits = capabilityAnswerFromHits(question, hits);
+    if (fromHits) return fromHits;
   }
   if (/代码图谱/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
     return ["代码图谱在这个项目的「手册」页，功能地图下面。", "判断：已经有了"].join("\n");
@@ -992,8 +1070,7 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
         : concrete;
     const asksForNew = asksForNewCapability(question);
     if (asksCapability(question)) {
-      const wantsNew = asksForNew || /需要让|要让|添加/.test(question);
-      if (wantsNew) return [newFeatureAnswer(question, place), ...spokenLines, "判断：建议报障"].join("\n");
+      if (asksForNew) return [newFeatureAnswer(question, place), ...spokenLines, "判断：建议报障"].join("\n");
       const seen = place ? `应用里能看到「${place}」。` : spokenLines[0] || "";
       return [seen, "这一问是在核对现在能不能做。查表还没对照到代码里的做法。", "判断：没有把握"]
         .filter(Boolean)
@@ -1131,6 +1208,9 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
   if (said && !(whereAsked && !looksLikeDefect(question))) return finish([`你说的是「${said}」。`]);
   if (!whereAsked && asksForNewCapability(question)) {
     return `${newFeatureAnswer(question, "")}\n判断：建议报障`;
+  }
+  if (asksCapability(question)) {
+    return "还确认不了。请补充：哪个页面、做了什么、实际怎样。\n判断：没有把握";
   }
   if (asksBehaviorConfirm(question)) {
     return "还确认不了。请补充：哪个页面、做了什么、实际怎样。\n判断：没有把握";
