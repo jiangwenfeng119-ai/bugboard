@@ -2788,6 +2788,71 @@ ol.bb-prompt-history {
   text-decoration: none;
 }
 
+.bb-work-head,
+.bb-work-row:has(.bb-work-reporter) {
+  grid-template-columns: 6.25rem minmax(0, 1fr) 6.75rem 5.75rem 7.25rem;
+  grid-template-areas: "id copy who when badge";
+}
+
+.bb-work-head {
+  display: grid;
+  align-items: end;
+  column-gap: 0.95rem;
+  margin: 0;
+  padding: 0.55rem 1.4rem 0.15rem;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.bb-work-reporter,
+.bb-work-submitted {
+  min-width: 0;
+}
+
+.bb-work-head .bb-work-reporter,
+.bb-work-row:has(.bb-work-reporter) .bb-work-reporter {
+  grid-area: who;
+}
+
+.bb-work-head .bb-work-submitted,
+.bb-work-row:has(.bb-work-reporter) .bb-work-submitted {
+  grid-area: when;
+}
+
+.bb-work-row:has(.bb-work-reporter) .bb-bug-id {
+  grid-area: id;
+}
+
+.bb-work-row:has(.bb-work-reporter) .bb-work-copy {
+  grid-area: copy;
+}
+
+.bb-work-row:has(.bb-work-reporter) .bb-badge {
+  grid-area: badge;
+}
+
+.bb-work-submitted {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bb-work-reporter {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.bb-work-head .bb-work-reporter,
+.bb-work-head .bb-work-submitted {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 .bb-work-row:has(.bb-work-answer) {
   align-items: start;
 }
@@ -2835,6 +2900,11 @@ a.bb-work-row:focus-visible {
   line-height: 1.45;
 }
 
+.bb-work-row:has(.bb-work-reporter) .bb-work-title {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .bb-work-row .bb-badge {
   justify-self: end;
   white-space: nowrap;
@@ -2872,6 +2942,20 @@ a.bb-work-row:focus-visible {
       "id id";
     row-gap: 0.15rem;
     align-items: start;
+  }
+
+  .bb-work-head,
+  .bb-work-row:has(.bb-work-reporter) {
+    grid-template-columns: minmax(0, 1fr) 7.25rem;
+    grid-template-areas:
+      "copy badge"
+      "who when"
+      "id id";
+  }
+
+  .bb-work-head {
+    grid-template-areas: "who when";
+    padding-top: 0.35rem;
   }
 
   .bb-work-row .bb-bug-id {

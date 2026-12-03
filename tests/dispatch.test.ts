@@ -211,7 +211,7 @@ describe("agent wake", () => {
     expect(services.getBug(identity, accepted.id).status).toBe("needs_product");
     expect(dispatch.bugAwaitingAgent(services.getBug(identity, accepted.id))).toBe(false);
 
-    services.transitionBug(identity, accepted.id, "accept_product");
+    services.transitionBug(identity, accepted.id, "accept_product", "先做选填说明，税率放 1%");
     await dispatch.flushDispatches();
     expect(services.getBug(identity, accepted.id).status).toBe("fixing");
     expect(dispatch.bugAwaitingAgent(services.getBug(identity, accepted.id))).toBe(true);
@@ -225,8 +225,19 @@ describe("agent wake", () => {
     expect(payload.bug.status).toBe("fixing");
     expect(payload.prompt).toContain("可以做");
     expect(payload.prompt).toContain("不要再 request_product");
+    expect(payload.prompt).toContain("先做选填说明，税率放 1%");
     expect(dispatch.shouldWakeOnAction("accept_product", "fixing", "api_key")).toBe(false);
     expect(dispatch.shouldWakeOnAction("accept_product", "fixing", "user")).toBe(true);
+    expect(dispatch.shouldWakeOnSupplement("pending", { kind: "api_key", role: "admin" })).toBe(
+      true
+    );
+    expect(dispatch.shouldWakeOnSupplement("needs_product", { kind: "user", role: "user" })).toBe(
+      true
+    );
+    expect(
+      dispatch.shouldWakeOnSupplement("needs_product", { kind: "api_key", role: "admin" })
+    ).toBe(false);
+    expect(dispatch.shouldWakeOnSupplement("fixing", { kind: "user", role: "admin" })).toBe(false);
 
     dispatch.wakeBugNow(identity, accepted.id);
     await dispatch.flushDispatches();
@@ -264,6 +275,77 @@ describe("agent wake", () => {
     await dispatch.flushDispatches();
     expect(services.getBug(identity, declined.id).status).toBe("invalid");
     expect(calls).toHaveLength(beforeDecline);
+  });
+
+  it("wakes the fixer to re-read a product supplement and stays in needs_product", async () => {
+    const { services, dispatch, identity, project } = await setup();
+    const calls: string[] = [];
+    dispatch.setDispatchTransportForTests(async (input) => {
+      calls.push(input.body);
+      return { status: 204, text: "" };
+    });
+    dispatch.saveDispatchSettings(identity, project.id, {
+      webhookUrl: "http://127.0.0.1:3099/wake",
+      cursorEnabled: false,
+    });
+    const bug = services.createBug(identity, {
+      projectId: project.id,
+      title: "资产台账里增加 EOL 治理",
+      body: "希望单独成一项",
+    });
+    await dispatch.flushDispatches();
+    services.transitionBug(identity, bug.id, "request_product", "现在没有这项业务");
+    await dispatch.flushDispatches();
+    const before = calls.length;
+
+    services.addBugSupplement(identity, bug.id, "手动采集点已经能采 Linux 和 Windows");
+    await dispatch.flushDispatches();
+    expect(services.getBug(identity, bug.id).status).toBe("needs_product");
+    expect(calls).toHaveLength(before + 1);
+    const payload = JSON.parse(calls.at(-1) || "{}") as { reason: string; prompt: string };
+    expect(payload.reason).toBe("supplement");
+    expect(payload.prompt).toContain("对照最新一条再分析一遍");
+    expect(payload.prompt).toContain("add_supplement");
+    expect(payload.prompt).toContain("不要改代码");
+    expect(payload.prompt).not.toContain("按标签里的故障现象修改代码仓");
+
+    const key = services.createApiKey(identity, { name: "fixer", role: "admin" });
+    const fixer = {
+      kind: "api_key" as const,
+      apiKeyId: key.id,
+      role: "admin" as const,
+      name: "fixer",
+      projectIds: [] as number[],
+    };
+    const reviewed = services.createBug(identity, {
+      projectId: project.id,
+      title: "处理 Agent 写下的分析",
+    });
+    await dispatch.flushDispatches();
+    services.transitionBug(identity, reviewed.id, "request_product", "现在没有");
+    const beforeAnalysis = calls.length;
+    services.addBugSupplement(fixer, reviewed.id, "## 对照补充说明\n仍是现在没有的能力。");
+    await dispatch.flushDispatches();
+    expect(calls).toHaveLength(beforeAnalysis);
+    expect(services.getBug(identity, reviewed.id).status).toBe("needs_product");
+
+    const behavior = await import("../src/lib/behavior");
+    const current = behavior.getBehaviorSettings(identity, project.id);
+    behavior.saveBehaviorSettings(identity, project.id, {
+      ...current,
+      wakeActions: current.wakeActions.filter((action) => action !== "supplement"),
+    });
+    const quiet = services.createBug(identity, {
+      projectId: project.id,
+      title: "关掉补充叫醒",
+    });
+    await dispatch.flushDispatches();
+    services.transitionBug(identity, quiet.id, "request_product", "现在没有");
+    const quietBefore = calls.length;
+    services.addBugSupplement(identity, quiet.id, "再补一句");
+    await dispatch.flushDispatches();
+    expect(calls).toHaveLength(quietBefore);
+    expect(services.getBug(identity, quiet.id).status).toBe("needs_product");
   });
 
   it("coalesces the same bug and reason for a minute, unless forced", async () => {

@@ -2145,4 +2145,56 @@ describe("services integration", () => {
       /待处理或待产品经理确认/
     );
   });
+
+  it("lets product managers ask for info and returns there after the reporter replies", async () => {
+    const services = await import("../src/lib/services");
+    const admin = await services.setupAdmin("admin", "secret1");
+    const adminId = {
+      kind: "user" as const,
+      userId: admin.id,
+      role: "admin" as const,
+      username: admin.username,
+    };
+    const user = await services.createUser(adminId, {
+      username: "qa",
+      password: "secret1",
+      role: "user",
+    });
+    const project = services.createProject(adminId, {
+      name: "Ask reporter",
+      description: "",
+      product_manager: "周产品",
+    });
+    services.addMember(adminId, project.id, user.id);
+    services.addMember(adminId, project.id, adminId.userId, "admin");
+    const qaId = {
+      kind: "user" as const,
+      userId: user.id,
+      role: "user" as const,
+      username: user.username,
+    };
+
+    const productAsk = services.createBug(qaId, {
+      projectId: project.id,
+      title: "要加导出筛选",
+      body: "导出只要当前筛选",
+    });
+    services.transitionBug(adminId, productAsk.id, "request_product", "现在没有");
+    expect(services.bugActions(adminId, services.getBug(adminId, productAsk.id))).toContain(
+      "request_info"
+    );
+    services.transitionBug(adminId, productAsk.id, "request_info", "还缺期望导出长什么样的截图");
+    expect(services.getBug(adminId, productAsk.id).status).toBe("needs_info");
+    const inbox = services.listInbox(qaId);
+    expect(inbox.groups.some((group) => group.items.some((item) => item.id === productAsk.id))).toBe(
+      true
+    );
+    services.transitionBug(qaId, productAsk.id, "provide_info", "补上了期望截图");
+    expect(services.getBug(adminId, productAsk.id).status).toBe("needs_product");
+
+    services.transitionBug(adminId, productAsk.id, "accept_product", "先做选填说明");
+    const accepted = services.getBugEvents(adminId, productAsk.id).at(-1);
+    expect(accepted?.note).toBe("先做选填说明");
+    expect(services.getBug(adminId, productAsk.id).status).toBe("fixing");
+  });
 });

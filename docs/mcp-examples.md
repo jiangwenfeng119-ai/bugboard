@@ -83,6 +83,8 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 
 `accept_product` 由 API Key 调用时不会再自动分派一轮。登录用户点「可以做」才会。
 
+待产品经理确认时，人调用 `add_supplement` 会再叫醒处理 Agent 看一遍。它仍用 `add_supplement` 写下进一步分析，状态不变，这一笔不再叫醒。
+
 `run_release` 只入队，返回 `queued`。默认不要调用。`mark_released` 不跑部署；失败只记账。成功后报障会不会进入待确认，看该项目「行为」里的开关，默认会。
 
 ## 4. 推荐闭环
@@ -91,7 +93,7 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 2. **bugboard-fixer**：`start_fix` → 改完并 push → `submit_fix`（必填 note，进入待发布）→ `record_change`（`kind=fix`，带上 `bugIds` 和 `commitShas`）。要一个现在没有的能力就用 `request_product`，不要 `mark_invalid`。正文里写已经确认也不要直接改，等产品经理在系统里点可以做或不做
 3. 看队列：`list_pending_release`。人明确要求紧急发布时才 `run_release`（只入队，不会马上上线）。外部已经发布完成则 `mark_released`。默认会把待发布变为待确认；该项目若关掉「发布后推进」，成功也留在待发布。不要在待发布时 `confirm_fix`
 4. **bugboard-qa**：只对 `awaiting_confirm` 做 `confirm_fix`，或 `reject_fix` 打回
-5. 材料只在报障人手里时，**bugboard-fixer** 用 `request_info` 把单退到待补充；原报障人补上后用 `provide_info` 回到待处理
+5. 材料只在报障人手里时，**bugboard-fixer** 用 `request_info` 把单退到待补充（待产品经理确认时也可以）；原报障人补上后用 `provide_info` 回到待处理，若上次要求补充来自待产品经理确认则回到待产品经理确认
 
 本地脚本验证（不依赖 Cursor UI）：
 

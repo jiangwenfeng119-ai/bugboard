@@ -67,7 +67,7 @@ export const TRANSITIONS: TransitionSpec[] = [
     noteRequired: false,
   },
   {
-    from: ["pending", "fixing"],
+    from: ["pending", "fixing", "needs_product"],
     to: "needs_info",
     action: "request_info",
     who: "admin",
@@ -196,6 +196,11 @@ export function allowedActions(
   }).map((t) => t.action);
 }
 
+/** 待产品经理确认时要求补充后，报障人补完回到待产品经理确认；否则回到待处理。 */
+export function provideInfoTarget(requestInfoFrom?: BugStatus | null): BugStatus {
+  return requestInfoFrom === "needs_product" ? "needs_product" : "pending";
+}
+
 export function validateTransition(params: {
   action: TransitionAction;
   from: BugStatus;
@@ -204,6 +209,7 @@ export function validateTransition(params: {
   reporterId: number;
   note?: string | null;
   asAdmin: boolean;
+  requestInfoFrom?: BugStatus | null;
 }): { ok: true; to: BugStatus } | { ok: false; error: string } {
   const spec = findTransition(params.action, params.from);
   if (!spec) {
@@ -238,6 +244,9 @@ export function validateTransition(params: {
   }
   if (spec.noteRequired && !params.note?.trim()) {
     return { ok: false, error: "请填写说明" };
+  }
+  if (params.action === "provide_info") {
+    return { ok: true, to: provideInfoTarget(params.requestInfoFrom) };
   }
   return { ok: true, to: spec.to };
 }

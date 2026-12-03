@@ -12,29 +12,18 @@ import {
   type TransitionAction,
 } from "@/lib/state-machine";
 import {
+  acceptProductNoteHint,
   bugPageActions,
   isDangerBugAction,
   nextStepButtonClass,
   nextStepIdleCopy,
+  noteFieldLabel,
+  noteIsRequired,
+  opensNoteForm,
   primaryBugAction,
   supplementNoteHint,
 } from "./bug-page-actions";
 import type { BugStatus, Priority } from "@/lib/types";
-
-const NOTE_ACTIONS = new Set<TransitionAction>([
-  "mark_invalid",
-  "request_product",
-  "decline_product",
-  "request_info",
-  "provide_info",
-  "submit_fix",
-  "reject_fix",
-  "dispute_invalid",
-  "reopen_invalid",
-  "withdraw_fix",
-  "release_return",
-  "release_hold",
-]);
 
 const NOTE_HINT: Partial<Record<TransitionAction, string>> = {
   submit_fix:
@@ -45,6 +34,7 @@ const NOTE_HINT: Partial<Record<TransitionAction, string>> = {
     "写给产品经理：现在界面上是怎样的，这张单想要的新能力是什么，以及对照项目资料和相邻功能的建议。建议不是决定。这次先不改。",
   decline_product:
     "写给报障人：为什么这次不做。报障人之后可以认可，也可以提出异议。",
+  accept_product: acceptProductNoteHint(),
   request_info:
     "写清已经查过什么，以及还缺报障人哪一份材料。缺的应是账号、机型、崩溃记录或操作记录。",
   provide_info: "写上补了什么。可以同时附上截图或记录。",
@@ -101,7 +91,7 @@ export function BugActions({
   }
 
   async function runSimple(action: TransitionAction) {
-    if (NOTE_ACTIONS.has(action)) {
+    if (opensNoteForm(action)) {
       openNoted(action);
       return;
     }
@@ -294,7 +284,7 @@ export function BugActions({
           </h3>
           <div className="bb-field">
             <label className="bb-label" htmlFor={noteId}>
-              说明（必填）
+              {noteFieldLabel(active)}
             </label>
             {active === "add_supplement" ? (
               <p className="bb-muted" style={{ margin: "0 0 0.35rem" }}>
@@ -311,7 +301,7 @@ export function BugActions({
               className="bb-textarea"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              required
+              required={noteIsRequired(active)}
             />
           </div>
           <div className="bb-field">

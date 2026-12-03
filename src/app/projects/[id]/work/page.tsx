@@ -1,9 +1,10 @@
 import { Children, type ReactNode } from "react";
 import Link from "next/link";
 import { IconBan, IconCheck, IconMessage, IconWrench } from "@/components/Icons";
+import { HoverTip } from "@/components/HoverTip";
 import { StatusBadge } from "@/components/StatusBadge";
 import { requireUser } from "@/lib/session-guard";
-import { formatDateTimeShort } from "@/lib/time";
+import { formatDateTime, formatDateTimeShort } from "@/lib/time";
 import { loadProjectWork, type WorkAsk, type WorkBug } from "@/lib/work-board";
 import type { HandbookDecision } from "@/lib/handbook-text";
 
@@ -25,14 +26,14 @@ export default async function ProjectWorkPage({
       </p>
       <div className="bb-work-board">
         <div className="bb-card bb-work-sheet">
-          <Lane id="work-fix" title="该修" icon={<IconWrench size={16} />} empty="现在没有要修的报障。">
+          <Lane id="work-fix" title="该修" icon={<IconWrench size={16} />} empty="现在没有要修的报障。" bugColumns>
             {work.fix.map((bug) => (
               <BugRow key={bug.id} bug={bug} />
             ))}
           </Lane>
         </div>
         <div className="bb-card bb-work-sheet bb-work-rail">
-          <Lane id="work-product" title="该请产品经理" icon={<IconMessage size={16} />} empty="现在没有在等产品经理的单。">
+          <Lane id="work-product" title="该请产品经理" icon={<IconMessage size={16} />} empty="现在没有在等产品经理的单。" bugColumns>
             {work.product.map((bug) => (
               <BugRow key={bug.id} bug={bug} />
             ))}
@@ -59,6 +60,7 @@ function Lane({
   icon,
   empty,
   tone = "action",
+  bugColumns = false,
   children,
 }: {
   id: string;
@@ -66,6 +68,7 @@ function Lane({
   icon: ReactNode;
   empty: string;
   tone?: "action" | "memory";
+  bugColumns?: boolean;
   children: ReactNode;
 }) {
   const items = Children.toArray(children);
@@ -83,19 +86,39 @@ function Lane({
       {items.length === 0 ? (
         <p className="bb-work-empty">{empty}</p>
       ) : (
-        <ul className="bb-work-list">{items}</ul>
+        <ul className="bb-work-list">
+          {bugColumns ? (
+            <li className="bb-work-head">
+              <span className="bb-work-reporter">提报人</span>
+              <span className="bb-work-submitted">提交的时间</span>
+            </li>
+          ) : null}
+          {items}
+        </ul>
       )}
     </section>
   );
 }
 
 function BugRow({ bug }: { bug: WorkBug }) {
+  const created = formatDateTimeShort(bug.created_at);
+  const createdFull = formatDateTime(bug.created_at);
   return (
     <li>
       <Link className="bb-work-row" href={`/bugs/${bug.id}`}>
         <span className="bb-bug-id">{bug.public_id}</span>
         <span className="bb-work-copy">
-          <span className="bb-work-title">{bug.title}</span>
+          <span className="bb-work-title">
+            <HoverTip text={bug.title}>{bug.title}</HoverTip>
+          </span>
+        </span>
+        <span className="bb-work-reporter">
+          <HoverTip text={bug.reporter_label}>{bug.reporter_label}</HoverTip>
+        </span>
+        <span className="bb-work-submitted">
+          <HoverTip text={createdFull} always>
+            <time dateTime={bug.created_at}>{created}</time>
+          </HoverTip>
         </span>
         <StatusBadge status={bug.status} />
       </Link>

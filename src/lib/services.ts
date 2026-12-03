@@ -8,7 +8,12 @@ import {
   wakesOnCreate,
   type WakeSource,
 } from "./behavior";
-import { scheduleAgentWake, shouldWakeOnAction, type DispatchReason } from "./dispatch";
+import {
+  scheduleAgentWake,
+  shouldWakeOnAction,
+  shouldWakeOnSupplement,
+  type DispatchReason,
+} from "./dispatch";
 import { appendProjectMemory, recordProductDecision } from "./handbook";
 import { confirmedMemoryLine } from "./handbook-memory";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "./limits";
@@ -1042,6 +1047,20 @@ function boundedNote(note?: string | null) {
   return text;
 }
 
+function lastRequestInfoFrom(bugId: number) {
+  const row = getDb()
+    .prepare(
+      `SELECT from_status FROM bug_status_events
+       WHERE bug_id = ?
+         AND IFNULL(kind, 'transition') = 'transition'
+         AND to_status = 'needs_info'
+       ORDER BY id DESC
+       LIMIT 1`
+    )
+    .get(bugId) as { from_status: BugStatus } | undefined;
+  return row?.from_status ?? null;
+}
+
 export function transitionBug(
   identity: Identity,
   bugId: number,
@@ -1059,6 +1078,7 @@ export function transitionBug(
     reporterId: bug.reporter_id,
     note: noteText,
     asAdmin: isProjectAdmin(identity, bug.project_id),
+    requestInfoFrom: action === "provide_info" ? lastRequestInfoFrom(bugId) : undefined,
   });
   if (!result.ok) throw new Error(result.error);
   if (files.length > 20) throw new Error("单条附件不能超过 20 个");
@@ -1205,7 +1225,10 @@ export function addBugSupplement(
     .run(t, bugId);
   const updated = getBug(identity, bugId);
   const behavior = readBehavior(bug.project_id);
-  if (updated.status === "pending" && behavior.wakeActions.includes("supplement")) {
+  if (
+    behavior.wakeActions.includes("supplement") &&
+    shouldWakeOnSupplement(updated.status, identity)
+  ) {
     try {
       scheduleAgentWake(updated, "supplement");
     } catch (error) {

@@ -93,6 +93,10 @@ describe("agent prompts", () => {
     expect(ADMIN_AGENT_PROMPT).toContain("最新是不做的，不要实现");
     expect(ADMIN_AGENT_PROMPT).toContain("不要调用 accept_product，也不要 decline_product");
     expect(ADMIN_AGENT_PROMPT).toContain("产品经理要在系统里点「可以做」或「不做」");
+    expect(ADMIN_AGENT_PROMPT).toContain("补充之后再看一遍");
+    expect(ADMIN_AGENT_PROMPT).toContain("## 对照补充说明");
+    expect(ADMIN_AGENT_PROMPT).toContain("add_supplement");
+    expect(ADMIN_AGENT_PROMPT).toContain("不要改状态，不要改代码");
     expect(ADMIN_AGENT_PROMPT).not.toContain("信息够就按这张单要的新做法直接做");
     expect(ADMIN_AGENT_PROMPT).not.toContain("这张按需求做」也算");
     expect(USER_AGENT_PROMPT).toContain("不算产品决定");
@@ -246,10 +250,11 @@ describe("agent prompt revisions", () => {
       changes: expect.stringContaining("release_hold"),
     });
     expect(AGENT_PROMPT_REVISIONS.admin[0]).toMatchObject({
-      version: 22,
-      changes: expect.stringContaining("测试失败先改到通过"),
+      version: 23,
+      changes: expect.stringContaining("补充说明"),
     });
-    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("测试失败先改到通过");
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("测试失败先改到通过");
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("对照补充说明");
     expect(AGENT_PROMPT_REVISIONS.release[0]).toMatchObject({
       version: 7,
       changes: expect.stringContaining("前 8 位"),

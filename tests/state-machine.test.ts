@@ -337,6 +337,71 @@ describe("state machine", () => {
     expect(tooSoon.ok).toBe(false);
   });
 
+  it("lets product managers ask for reporter material while deciding, then return there", () => {
+    expect(allowedActions(admin, "needs_product", "user", 2, true)).toEqual(
+      expect.arrayContaining(["accept_product", "decline_product", "request_info"])
+    );
+
+    const asked = validateTransition({
+      action: "request_info",
+      from: "needs_product",
+      identity: admin,
+      reporterType: "user",
+      reporterId: 2,
+      note: "还缺业务截图",
+      asAdmin: true,
+    });
+    expect(asked.ok).toBe(true);
+    if (asked.ok) expect(asked.to).toBe("needs_info");
+
+    const backToProduct = validateTransition({
+      action: "provide_info",
+      from: "needs_info",
+      identity: reporter,
+      reporterType: "user",
+      reporterId: 2,
+      note: "补上了截图",
+      asAdmin: false,
+      requestInfoFrom: "needs_product",
+    });
+    expect(backToProduct.ok).toBe(true);
+    if (backToProduct.ok) expect(backToProduct.to).toBe("needs_product");
+
+    const backToPending = validateTransition({
+      action: "provide_info",
+      from: "needs_info",
+      identity: reporter,
+      reporterType: "user",
+      reporterId: 2,
+      note: "补上了崩溃记录",
+      asAdmin: false,
+      requestInfoFrom: "fixing",
+    });
+    expect(backToPending.ok).toBe(true);
+    if (backToPending.ok) expect(backToPending.to).toBe("pending");
+
+    const acceptBare = validateTransition({
+      action: "accept_product",
+      from: "needs_product",
+      identity: admin,
+      reporterType: "user",
+      reporterId: 2,
+      asAdmin: true,
+    });
+    expect(acceptBare.ok).toBe(true);
+
+    const acceptNoted = validateTransition({
+      action: "accept_product",
+      from: "needs_product",
+      identity: admin,
+      reporterType: "user",
+      reporterId: 2,
+      note: "先做选填说明这一段",
+      asAdmin: true,
+    });
+    expect(acceptNoted.ok).toBe(true);
+  });
+
   it("requires note for mark_invalid", () => {
     const bad = validateTransition({
       action: "mark_invalid",

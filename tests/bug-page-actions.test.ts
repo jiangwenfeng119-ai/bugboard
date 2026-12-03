@@ -3,9 +3,13 @@ import {
   bugPageActions,
   isDangerBugAction,
   nextStepButtonClass,
+  noteFieldLabel,
+  opensNoteForm,
   primaryBugAction,
   productWaitCopy,
   retestNoteFromEvents,
+  productAgentHold,
+  statusEventTitle,
   supplementNoteHint,
 } from "../src/app/bugs/[id]/bug-page-actions";
 import { allowedActions } from "../src/lib/state-machine";
@@ -43,6 +47,14 @@ describe("bug page actions", () => {
     expect(primaryBugAction(shown)).toBe("accept_product");
     expect(isDangerBugAction("decline_product")).toBe(true);
     expect(isDangerBugAction("accept_product")).toBe(false);
+  });
+
+  it("opens an optional note form for accept_product and required for request_info", () => {
+    expect(opensNoteForm("accept_product")).toBe(true);
+    expect(noteFieldLabel("accept_product")).toBe("说明（选填）");
+    expect(opensNoteForm("request_info")).toBe(true);
+    expect(noteFieldLabel("request_info")).toBe("说明（必填）");
+    expect(opensNoteForm("start_fix")).toBe(false);
   });
 
   it("keeps one solid primary at rest and marks the open action", () => {
@@ -102,8 +114,27 @@ describe("bug page actions", () => {
     expect(supplementNoteHint("pending")).toContain("不改变状态");
     const product = supplementNoteHint("needs_product");
     expect(product).toContain("写给产品经理");
+    expect(product).toContain("再看一遍");
     expect(product).toContain("待产品经理确认");
     expect(product).toContain("可以做");
     expect(product).toContain("不做");
+    expect(productAgentHold()).toContain("再叫醒它看一遍");
+    expect(productAgentHold()).toContain("可以做");
+    expect(
+      statusEventTitle({
+        kind: "supplement",
+        from_status: "needs_product",
+        to_status: "needs_product",
+        note: "## 对照补充说明\n多了一个手动采集点",
+      })
+    ).toBe("进一步分析");
+    expect(
+      statusEventTitle({
+        kind: "supplement",
+        from_status: "needs_product",
+        to_status: "needs_product",
+        note: "希望导出当前筛选",
+      })
+    ).toBe("补充说明");
   });
 });

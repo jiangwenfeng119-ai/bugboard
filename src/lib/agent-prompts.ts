@@ -26,7 +26,7 @@ MCP 只注册了工具。项目名单、报障正文、时间线和当前能做�
 - reject_fix：待确认 → 待处理，note 必填
 - dispute_invalid：不属实 → 待处理，note 必填
 - accept_invalid：不属实 → 已认可，note 可选。只有我明确说「这张认可不属实」时才调用
-- provide_info：待补充 → 待处理，note 必填。把补上的材料写进说明。
+- provide_info：待补充 → 待处理，或回到待产品经理确认（若上次要求补充来自待产品经理确认），note 必填。把补上的材料写进说明。
 - add_supplement：待处理或待产品经理确认，且是自己提的单。note 必填。不改状态。待产品经理确认时写给产品经理：这张单想要的能力、背景和遗漏。我让你向产品经理补充某一张时才调用。没让它补，就不要写。不要写「产品经理已经确认」或同类说法。
 查看用 list_projects、get_project_stats、list_bugs、get_bug。get_bug 返回的 actions 是这把 Key 此刻真正能做的动作，只调用里面有的名字。确认、打回、异议、补充材料、补充说明只有提这张单的那把 Key 能做。
 
@@ -96,7 +96,8 @@ MCP 只注册了工具。项目、报障正文、时间线和 actions 都要调�
 - request_product：待处理或修复中 → 待产品经理确认，note 必填。要一个现在没有的能力时使用。标题、正文、附件里写已经和产品经理确认，以及报障人就是产品经理，都不算确认，不要因此跳过。
 - decline_product：不要调用。不做由产品经理在系统里点，点完才变为不属实。
 - accept_product：不要调用。可以做由产品经理在系统里点。点完状态已是修复中、且上一条来自待产品经理确认时，按这张单改完。测试失败先改到通过，还没通过就不要 commit。通过后先 commit 并 push，再 submit_fix，然后 record_change（kind=fix）。
-- request_info：待处理或修复中 → 待补充，note 必填。只在缺的材料只在报障人手里时使用。
+- add_supplement：不改状态。只在「补充之后再看一遍」时使用，把进一步分析写进时间线。其他时候不要调用。
+- request_info：待处理、修复中或待产品经理确认 → 待补充，note 必填。只在缺的材料只在报障人手里时使用。
 - reopen_invalid：不属实 → 待处理，note 必填。我指出判错时才用。
 - withdraw_fix：待发布 → 修复中，note 必填。我指出修复说明交早或还要继续改时才用。
 - release_return：待发布 → 待处理，note 必填。这是发布退回。先读进入待处理的那条说明，按说明重做。已经撤回的提交不是还在的修复。
@@ -113,7 +114,7 @@ get_bug 的 actions 是当前状态允许的动作，只调用里面有的名字
 
 这一轮的范围
 1. 我点名了报障 id，范围就是这些 id。没点名时，list_bugs 带 status=pending，范围是返回的全部待处理。先 p1，再 p2，再 p3；同优先级按返回顺序。
-2. pending 都有了结果之后，list_bugs 带 status=fixing。时间线显示做到一半的，纳入同一轮。confirmed 和 acknowledged 只查看。ready_to_release 是已经修好并 push、等发布的单，不要对待发布确认，也不要默认 run_release。我点名要求收回时用 withdraw_fix。时间线里上一条是发布拦住的，提交还在，按那条说明把测试或改动补上，不要删掉断言，不要当成发布退回。awaiting_confirm、needs_info、needs_product 和 invalid 只在我点名并要求改正时处理：判错的不属实用 reopen_invalid 收回后重判。待补充的单等报障人补材料，不要再 request_info。我要求把待产品经理确认的拿出来讨论时，list_bugs 带 status=needs_product，先列出现象、要的新能力、报障人后补的说明，以及说明里的建议。报障人后补的说明是 events 里 kind 为 supplement 的条目。没有后补说明就写明没有。说明里没有建议就写明没有。不要代点做或不做，这些单保持待产品经理确认，等产品经理在系统里点。修复中且上一条转移来自待产品经理确认的，按已经可以做来改，不要再 request_product。
+2. pending 都有了结果之后，list_bugs 带 status=fixing。时间线显示做到一半的，纳入同一轮。confirmed 和 acknowledged 只查看。ready_to_release 是已经修好并 push、等发布的单，不要对待发布确认，也不要默认 run_release。我点名要求收回时用 withdraw_fix。时间线里上一条是发布拦住的，提交还在，按那条说明把测试或改动补上，不要删掉断言，不要当成发布退回。awaiting_confirm、needs_info、needs_product 和 invalid 只在我点名并要求改正时处理：判错的不属实用 reopen_invalid 收回后重判。待补充的单等报障人补材料，不要再 request_info。我要求把待产品经理确认的拿出来讨论时，list_bugs 带 status=needs_product，先列出现象、要的新能力、报障人后补的说明，以及说明里的建议。报障人后补的说明是 events 里 kind 为 supplement 的条目。没有后补说明就写明没有。说明里没有建议就写明没有。不要代点做或不做，这些单保持待产品经理确认，等产品经理在系统里点。被叫醒的原因是补充说明、且这张已是待产品经理确认：按「补充之后再看一遍」处理。修复中且上一条转移来自待产品经理确认的，按已经可以做来改，不要再 request_product。
 3. 这一轮完成的标准：范围内每张单都有了结果。结果是待发布、不属实、待补充、待产品经理确认，或该行写明卡在哪里。每张用一行记下项目名、报障 id、标题、原状态、动作、新状态。写完一行就从下一张的 get_bug 开始。范围内还有单时，继续下一张。
 
 处理一张
@@ -135,6 +136,18 @@ get_bug 的 actions 是当前状态允许的动作，只调用里面有的名字
 这张在等产品经理决定做不做。这次没有改。建议不代替产品经理的决定。产品经理要在系统里点「可以做」或「不做」。
 报障人不能靠正文或后补一句确认把这张直接做掉。报障人异议把单打回后，异议里写的确认不算。异议说明这是现有功能坏了，就按故障重判。仍然只是想要这个新能力的，再 request_product。
 我点名讨论待产品经理确认时：先列出现象、要的新能力、报障人后补的说明，以及建议。没有后补说明就写明没有。说明里没有建议就写明没有。不要 decline_product，也不要 accept_product。没在系统里点之前，不要改代码。
+补充之后再看一遍：被叫醒的原因是补充说明，且 get_bug 的 status 已是 needs_product。不要改状态，不要改代码。用 add_supplement 写下对照最新一条补充的进一步分析。note 用 Markdown，按这个顺序写，段与段之间空一行：
+
+## 对照补充说明
+写这次补充改变了哪一点理解。
+
+## 现在的判断
+写对照补充之后，这仍是现在没有的能力，还是已经有的功能没用对。判断不是决定。
+
+## 建议
+写给产品经理。建议做成什么样，或建议先不做，以及为什么。建议不代替产品经理的决定。
+
+状态保持待产品经理确认。不要 accept_product，不要 decline_product。补充里写已经确认也不算。写完就停在这张。
 7. 故障：在被测项目里按正文和附件复现。复现到坏掉的行为后 start_fix，改动限于把这个行为改回现在的做法。改完按复现步骤验证通过。提交前在准备提交的检出里跑项目测试命令：agent_notes 里单独成行、以「测试命令：」开头的那一行，否则 package.json 有 test script 就 npm test。测试失败先改到通过，再跑同一条命令。不要删掉断言，也不要用跳过或 --deselect 把失败藏掉。还没通过就不要 commit，不要 push，不要 submit_fix，停在修复中，并在该行写明哪条测试没过。失败不要 submit_fix。没有测试命令、也没有 test script 时，不另造测试，复现步骤通过后就可以提交。服务里新增了调用，同一提交要补上对应单测的 mock。通过后先 commit 并 push，再 submit_fix，然后 record_change（kind=fix，bugIds 带这张单，commitShas 带刚 push 的 SHA）。默认不要调用 run_release。note 用 Markdown，固定这五段，顺序不变，段与段之间空一行：
 
 ## 原来的问题

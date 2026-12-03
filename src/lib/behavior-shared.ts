@@ -21,7 +21,7 @@ export const WAKE_ACTION_LABELS: Record<WakeAction, string> = {
   release_hold: "发布拦住，回到修复中",
   dispute_invalid: "对不属实提出异议，回到待处理",
   reopen_invalid: "重新打开不属实，回到待处理",
-  supplement: "待处理时补充说明",
+  supplement: "补充说明后再看一遍",
   accept_product: "产品点「可以做」，进入修复中",
 };
 

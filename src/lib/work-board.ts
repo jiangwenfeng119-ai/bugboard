@@ -35,6 +35,8 @@ export type WorkBug = {
   public_id: string;
   title: string;
   status: BugStatus;
+  reporter_label: string;
+  created_at: string;
   updated_at: string;
 };
 
@@ -48,11 +50,17 @@ export function loadProjectWork(identity: Identity, projectId: number) {
   getProject(identity, projectId);
   const rows = getDb()
     .prepare(
-      `SELECT id, public_id, title, status, updated_at
-       FROM bugs
-       WHERE project_id = ?
-         AND status IN ('pending','fixing','needs_info','ready_to_release','awaiting_confirm','needs_product')
-       ORDER BY updated_at DESC, id DESC`
+      `SELECT b.id, b.public_id, b.title, b.status, b.created_at, b.updated_at,
+              CASE
+                WHEN b.reporter_type = 'user' THEN COALESCE(u.username, '已删除用户 #' || b.reporter_id)
+                ELSE COALESCE('Key:' || k.name, '已删除 Key #' || b.reporter_id)
+              END AS reporter_label
+       FROM bugs b
+       LEFT JOIN users u ON b.reporter_type = 'user' AND u.id = b.reporter_id
+       LEFT JOIN api_keys k ON b.reporter_type = 'api_key' AND k.id = b.reporter_id
+       WHERE b.project_id = ?
+         AND b.status IN ('pending','fixing','needs_info','ready_to_release','awaiting_confirm','needs_product')
+       ORDER BY b.updated_at DESC, b.id DESC`
     )
     .all(projectId) as WorkBug[];
   const lanes = splitWorkBugs(rows);

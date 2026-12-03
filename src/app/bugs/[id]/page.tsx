@@ -31,13 +31,18 @@ import {
   listSeeAlso,
   resolveActorLabel,
 } from "@/lib/services";
-import { STATUS_LABEL } from "@/lib/types";
 import { WakeBugButton } from "@/components/AgentDispatch";
 import { agentBrief } from "@/lib/agent-brief";
 import { bugAwaitingAgent, latestDispatch, projectWakeEnabled } from "@/lib/dispatch";
 import { AskBeforeReport } from "@/app/projects/[id]/bugs/AskBeforeReport";
 import { BugActions } from "./BugActions";
-import { bugPageActions, productWaitCopy, retestNoteFromEvents } from "./bug-page-actions";
+import {
+  bugPageActions,
+  productAgentHold,
+  productWaitCopy,
+  retestNoteFromEvents,
+  statusEventTitle,
+} from "./bug-page-actions";
 import { SeeAlso } from "./SeeAlso";
 import { ProjectSwitcher } from "@/app/projects/[id]/ProjectSwitcher";
 import { Prose } from "@/components/Prose";
@@ -307,17 +312,10 @@ export default async function BugDetailPage({
             <ul className="bb-timeline">
               {events.map((e) => {
                 const eventAtt = getAttachments("status_event", e.id);
-                const isSupplement = e.kind === "supplement";
                 return (
                   <li key={e.id}>
                     <div>
-                      <strong>
-                        {isSupplement
-                          ? "补充说明"
-                          : e.from_status
-                            ? `${STATUS_LABEL[e.from_status]} → ${STATUS_LABEL[e.to_status]}`
-                            : STATUS_LABEL[e.to_status]}
-                      </strong>{" "}
+                      <strong>{statusEventTitle(e)}</strong>{" "}
                       <span className="bb-muted">
                         · {resolveActorLabel(e.actor_type, e.actor_id)} ·{" "}
                         {formatDateTime(e.created_at)}
@@ -368,9 +366,7 @@ export default async function BugDetailPage({
                 bugId={bug.id}
                 canWake={wakeEnabled && bugAwaitingAgent(bug)}
                 hold={
-                  bug.status === "needs_product"
-                    ? "Agent 已停在这里，不会自己继续。点「可以做」之后会再叫醒它去改。"
-                    : ""
+                  bug.status === "needs_product" ? productAgentHold() : ""
                 }
                 initial={wakeLatest}
               />

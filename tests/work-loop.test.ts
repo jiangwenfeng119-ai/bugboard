@@ -151,7 +151,10 @@ describe("work loop", () => {
     const { loadProjectWork } = await import("../src/lib/work-board");
     const work = loadProjectWork(qa, project.id);
     expect(work.fix.map((bug) => bug.id)).toEqual([pending.id]);
+    expect(work.fix[0]?.reporter_label).toBe("qa");
+    expect(work.fix[0]?.created_at).toBeTruthy();
     expect(work.product.map((bug) => bug.id)).toEqual([waiting.id]);
+    expect(work.product[0]?.reporter_label).toBe("qa");
     expect(work.declined.map((item) => item.public_id)).toEqual([product.public_id]);
     expect(work.exists.map((item) => item.question)).toEqual(["删除在哪里"]);
   });

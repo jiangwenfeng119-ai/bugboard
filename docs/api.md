@@ -99,7 +99,7 @@ API Key 只有 `user` 和 `admin`。用户级必须至少绑定一个项目。�
 | `PATCH` | `/api/bugs/[id]` | 项目管理员 | 正文只认 `priority`（`p1` / `p2` / `p3`）。别的字段返回「无有效字段」 |
 | `DELETE` | `/api/bugs/[id]` | 超级管理员 | 删除该报障、附件和流转 |
 | `POST` | `/api/bugs/[id]/transitions` | 按动作 | JSON `{ action, note }`，或表单 `action`、`note`、`files`。动作名就是状态机里的 `start_fix`、`submit_fix` 等。说明是否必填看该动作 |
-| `POST` | `/api/bugs/[id]/supplements` | 项目管理员随时；原报障人仅待处理 | 正文 `{ note }`。不改状态 |
+| `POST` | `/api/bugs/[id]/supplements` | 项目管理员随时；原报障人在待处理或待产品经理确认 | 正文 `{ note }`。不改状态。项目打开了补充说明叫醒时：待处理会再叫一次；待产品经理确认且调用者不是管理员级 Key 时也会再叫一次，请处理 Agent 写进一步分析。管理员级 Key 在待产品经理确认写下的分析不再叫醒 |
 | `GET` | `/api/bugs/[id]/attachments` | 能看该项目的人 | 列出该报障的附件 |
 | `POST` | `/api/bugs/[id]/attachments` | 能看该项目的人 | 追加附件。单文件 50MB，一条最多 20 个 |
 | `GET` | `/api/attachments/[id]` | 能看所属项目的人 | 下载附件 |

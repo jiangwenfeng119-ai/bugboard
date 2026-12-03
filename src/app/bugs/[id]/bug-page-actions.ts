@@ -1,5 +1,5 @@
 import type { TransitionAction } from "@/lib/state-machine";
-import type { BugStatus } from "@/lib/types";
+import { STATUS_LABEL, type BugStatus } from "@/lib/types";
 
 /** Progress first, then secondary, then destructive — so「下一步」reads as one primary path. */
 const ACTION_ORDER: TransitionAction[] = [
@@ -73,14 +73,72 @@ export function nextStepButtonClass(
 
 export function supplementNoteHint(status: BugStatus) {
   if (status === "needs_product") {
-    return "写给产品经理：把这张单想要的能力、背景和遗漏说清楚。状态仍是待产品经理确认。写已经确认也不算点过「可以做」或「不做」。";
+    return "写给产品经理：把这张单想要的能力、背景和遗漏说清楚。写完会请处理 Agent 再看一遍，并在时间线里补一段分析。状态仍是待产品经理确认。写已经确认也不算点过「可以做」或「不做」。";
   }
   return "写给处理人和 Agent：补清背景、期望或遗漏的细节。不改变状态，会出现在时间线里。";
+}
+
+export function productAgentHold() {
+  return "写了补充说明会再叫醒它看一遍，状态仍是待产品经理确认。点「可以做」之后才会去改。";
+}
+
+export function statusEventTitle(event: {
+  kind: string;
+  from_status: BugStatus | null;
+  to_status: BugStatus;
+  note?: string | null;
+}) {
+  if (event.kind === "supplement") {
+    return (event.note ?? "").includes("## 对照补充说明") ? "进一步分析" : "补充说明";
+  }
+  if (event.from_status) {
+    return `${STATUS_LABEL[event.from_status]} → ${STATUS_LABEL[event.to_status]}`;
+  }
+  return STATUS_LABEL[event.to_status];
 }
 
 export function productWaitCopy(name: string) {
   const who = name.trim() || "产品经理";
   return `等 ${who} 点可以做或不做`;
+}
+
+const NOTE_FORM_ACTIONS = new Set<TransitionAction>([
+  "mark_invalid",
+  "request_product",
+  "decline_product",
+  "request_info",
+  "provide_info",
+  "submit_fix",
+  "reject_fix",
+  "dispute_invalid",
+  "reopen_invalid",
+  "withdraw_fix",
+  "release_return",
+  "release_hold",
+  "accept_product",
+]);
+
+const OPTIONAL_NOTE_ACTIONS = new Set<TransitionAction>(["accept_product"]);
+
+export function opensNoteForm(action: TransitionAction | "add_supplement") {
+  if (action === "add_supplement") return true;
+  return NOTE_FORM_ACTIONS.has(action);
+}
+
+export function noteFieldLabel(action: TransitionAction | "add_supplement") {
+  if (action !== "add_supplement" && OPTIONAL_NOTE_ACTIONS.has(action)) {
+    return "说明（选填）";
+  }
+  return "说明（必填）";
+}
+
+export function noteIsRequired(action: TransitionAction | "add_supplement") {
+  if (action === "add_supplement") return true;
+  return !OPTIONAL_NOTE_ACTIONS.has(action);
+}
+
+export function acceptProductNoteHint() {
+  return "可填可不填。确认后才会叫醒处理 Agent；填写内容会一并给到它当作提示。";
 }
 
 const STOCK_RETEST_NOTES = new Set(["发布后待确认", "提交修复说明"]);
