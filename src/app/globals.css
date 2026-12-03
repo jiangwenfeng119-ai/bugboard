@@ -693,7 +693,8 @@ body.bb-modal-open {
   position: fixed;
   right: max(1rem, var(--bb-gutter));
   bottom: 1.25rem;
-  z-index: 40;
+  /* Keep below `.bb-panel` (35) so 「提交报障」 in the sheet foot stays clickable. */
+  z-index: 25;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -751,6 +752,10 @@ body.bb-modal-open {
     padding: 0.7rem;
     border-radius: 12px;
   }
+}
+
+body.bb-sheet-open .bb-back-top {
+  display: none;
 }
 
 .bb-btn {
