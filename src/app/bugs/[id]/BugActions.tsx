@@ -1,12 +1,15 @@
 "use client";
 
-import { FormEvent, useId, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   AttachmentComposer,
   type PendingFile,
 } from "@/components/AttachmentComposer";
+import { IconArrowRight } from "@/components/Icons";
 import { Prose } from "@/components/Prose";
+import { SectionTitle } from "@/components/SectionTitle";
 import {
   ACTION_LABEL,
   type TransitionAction,
@@ -75,19 +78,48 @@ export function BugActions({
 }) {
   const router = useRouter();
   const [active, setActive] = useState<ActiveAction | null>(null);
+  const [draftFor, setDraftFor] = useState<ActiveAction | null>(null);
   const [note, setNote] = useState("");
   const [files, setFiles] = useState<PendingFile[]>([]);
   const noteId = useId();
+  const titleId = useId();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [priority, setPriority] = useState<Priority>(currentPriority);
+  const [mounted, setMounted] = useState(false);
   const pageActions = bugPageActions(actions);
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    document.body.classList.add("bb-modal-open");
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || loading) return;
+      setActive(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.classList.remove("bb-modal-open");
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [active, loading]);
+
   function openNoted(action: ActiveAction) {
+    if (draftFor !== action) {
+      setNote("");
+      setFiles([]);
+      setDraftFor(action);
+    }
     setActive(action);
-    setNote("");
-    setFiles([]);
     setError("");
+  }
+
+  function closeModal() {
+    if (loading) return;
+    setActive(null);
   }
 
   async function runSimple(action: TransitionAction) {
@@ -148,6 +180,9 @@ export function BugActions({
         return;
       }
       setActive(null);
+      setNote("");
+      setFiles([]);
+      setDraftFor(null);
       router.refresh();
     } catch {
       setError("网络异常，请重试");
@@ -230,6 +265,8 @@ export function BugActions({
   const primary = primaryBugAction(pageActions);
   const progressActions = pageActions.filter((action) => !isDangerBugAction(action));
   const dangerActions = pageActions.filter((action) => isDangerBugAction(action));
+  const actionTitle =
+    active === "add_supplement" ? "补充说明" : active ? ACTION_LABEL[active] : "";
 
   function actionButton(action: TransitionAction) {
     const selected = active === action;
@@ -246,6 +283,84 @@ export function BugActions({
       </button>
     );
   }
+
+  const noteDialog =
+    active && mounted
+      ? createPortal(
+          <div className="bb-modal" role="presentation">
+            <button
+              type="button"
+              className="bb-modal-backdrop"
+              aria-label="关闭"
+              onClick={closeModal}
+            />
+            <div
+              className="bb-modal-card bb-next-action-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={titleId}
+            >
+              <div className="bb-sheet-head">
+                <SectionTitle id={titleId} size="md" icon={<IconArrowRight size={22} />}>
+                  {actionTitle}
+                </SectionTitle>
+                <button
+                  type="button"
+                  className="bb-btn bb-btn-ghost"
+                  onClick={closeModal}
+                  disabled={loading}
+                >
+                  取消
+                </button>
+              </div>
+              <form className="bb-sheet-body bb-next-action-form" onSubmit={submitNoted}>
+                <div className="bb-field">
+                  <label className="bb-label" htmlFor={noteId}>
+                    {noteFieldLabel(active)}
+                  </label>
+                  {active === "add_supplement" ? (
+                    <p className="bb-muted" style={{ margin: "0 0 0.35rem" }}>
+                      {supplementNoteHint(status)}
+                    </p>
+                  ) : NOTE_HINT[active] ? (
+                    <p className="bb-muted" style={{ margin: "0 0 0.35rem" }}>
+                      {NOTE_HINT[active]}
+                    </p>
+                  ) : null}
+                  <p className="bb-field-hint">支持 Markdown：二级标题、空行分段、1. 步骤。</p>
+                  <textarea
+                    id={noteId}
+                    className="bb-textarea"
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    required={noteIsRequired(active)}
+                    autoFocus
+                  />
+                </div>
+                <div className="bb-field">
+                  <label className="bb-label">附件（可选）</label>
+                  <AttachmentComposer files={files} onChange={setFiles} />
+                </div>
+                {error ? <p className="bb-error">{error}</p> : null}
+                <div className="bb-next-action-foot">
+                  <button className="bb-btn" type="submit" disabled={loading}>
+                    {loading ? "提交中…" : "确认提交"}
+                  </button>
+                  <button
+                    type="button"
+                    className="bb-btn bb-btn-ghost"
+                    onClick={closeModal}
+                    disabled={loading}
+                  >
+                    取消
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <div>
@@ -277,51 +392,7 @@ export function BugActions({
         )
       )}
 
-      {active ? (
-        <form onSubmit={submitNoted} style={{ marginTop: "1rem" }}>
-          <h3 style={{ margin: "0 0 0.5rem", fontSize: "0.875rem", fontWeight: 600, letterSpacing: 0 }}>
-            {active === "add_supplement" ? "补充说明" : ACTION_LABEL[active]}
-          </h3>
-          <div className="bb-field">
-            <label className="bb-label" htmlFor={noteId}>
-              {noteFieldLabel(active)}
-            </label>
-            {active === "add_supplement" ? (
-              <p className="bb-muted" style={{ margin: "0 0 0.35rem" }}>
-                {supplementNoteHint(status)}
-              </p>
-            ) : NOTE_HINT[active] ? (
-              <p className="bb-muted" style={{ margin: "0 0 0.35rem" }}>
-                {NOTE_HINT[active]}
-              </p>
-            ) : null}
-            <p className="bb-field-hint">支持 Markdown：二级标题、空行分段、1. 步骤。</p>
-            <textarea
-              id={noteId}
-              className="bb-textarea"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              required={noteIsRequired(active)}
-            />
-          </div>
-          <div className="bb-field">
-            <label className="bb-label">附件（可选）</label>
-            <AttachmentComposer files={files} onChange={setFiles} />
-          </div>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button className="bb-btn" type="submit" disabled={loading}>
-              {loading ? "提交中…" : "确认提交"}
-            </button>
-            <button
-              type="button"
-              className="bb-btn bb-btn-ghost"
-              onClick={() => setActive(null)}
-            >
-              取消
-            </button>
-          </div>
-        </form>
-      ) : null}
+      {noteDialog}
 
       {isAdmin ? (
         <div
@@ -358,7 +429,7 @@ export function BugActions({
         </div>
       ) : null}
 
-      {error ? <p className="bb-error">{error}</p> : null}
+      {!active && error ? <p className="bb-error">{error}</p> : null}
     </div>
   );
 }
