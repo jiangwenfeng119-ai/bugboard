@@ -9,6 +9,7 @@ import {
   productWaitCopy,
   retestNoteFromEvents,
   productAgentHold,
+  returnsToListAfterAction,
   statusEventTitle,
   supplementNoteHint,
 } from "../src/app/bugs/[id]/bug-page-actions";
@@ -55,6 +56,13 @@ describe("bug page actions", () => {
     expect(opensNoteForm("request_info")).toBe(true);
     expect(noteFieldLabel("request_info")).toBe("说明（必填）");
     expect(opensNoteForm("start_fix")).toBe(false);
+  });
+
+  it("leaves the list-sourced detail after status actions, not after supplement", () => {
+    expect(returnsToListAfterAction("confirm_fix")).toBe(true);
+    expect(returnsToListAfterAction("decline_product")).toBe(true);
+    expect(returnsToListAfterAction("start_fix")).toBe(true);
+    expect(returnsToListAfterAction("add_supplement")).toBe(false);
   });
 
   it("keeps one solid primary at rest and marks the open action", () => {

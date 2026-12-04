@@ -24,6 +24,7 @@ import {
   noteIsRequired,
   opensNoteForm,
   primaryBugAction,
+  returnsToListAfterAction,
   supplementNoteHint,
 } from "./bug-page-actions";
 import type { BugStatus, Priority } from "@/lib/types";
@@ -60,6 +61,7 @@ export function BugActions({
   waitCopy = "",
   retestNote = "",
   brief = null,
+  returnTo = "",
 }: {
   bugId: number;
   status: BugStatus;
@@ -75,6 +77,8 @@ export function BugActions({
     waiting: string;
     read: string;
   } | null;
+  /** From 工作 / 待我处理: leave detail after a status next-step succeeds. */
+  returnTo?: string;
 }) {
   const router = useRouter();
   const [active, setActive] = useState<ActiveAction | null>(null);
@@ -122,6 +126,14 @@ export function BugActions({
     setActive(null);
   }
 
+  function afterActionSuccess(action: ActiveAction) {
+    if (returnTo && returnsToListAfterAction(action)) {
+      router.push(returnTo);
+      return;
+    }
+    router.refresh();
+  }
+
   async function runSimple(action: TransitionAction) {
     if (opensNoteForm(action)) {
       openNoted(action);
@@ -142,7 +154,7 @@ export function BugActions({
         );
         return;
       }
-      router.refresh();
+      afterActionSuccess(action);
     } catch {
       setError("网络异常，请重试");
     } finally {
@@ -179,11 +191,12 @@ export function BugActions({
         );
         return;
       }
+      const done = active;
       setActive(null);
       setNote("");
       setFiles([]);
       setDraftFor(null);
-      router.refresh();
+      afterActionSuccess(done);
     } catch {
       setError("网络异常，请重试");
     } finally {

@@ -137,6 +137,14 @@ export function noteIsRequired(action: TransitionAction | "add_supplement") {
   return !OPTIONAL_NOTE_ACTIONS.has(action);
 }
 
+/**
+ * From 工作 / 待我处理: after a status next-step succeeds, leave the detail.
+ * 补充说明 and priority edits stay on the page.
+ */
+export function returnsToListAfterAction(action: TransitionAction | "add_supplement") {
+  return action !== "add_supplement";
+}
+
 export function acceptProductNoteHint() {
   return "可填可不填。确认后才会叫醒处理 Agent；填写内容会一并给到它当作提示。";
 }

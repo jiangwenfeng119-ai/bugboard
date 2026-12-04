@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PriorityMark } from "@/components/PriorityMark";
 import { SectionTitle } from "@/components/SectionTitle";
 import { StatusBadge } from "@/components/StatusBadge";
+import { bugDetailHref, type BugReturnSource } from "@/lib/bug-return";
 import type { Inbox } from "@/lib/services";
 import type { ReactNode } from "react";
 
@@ -12,6 +13,7 @@ export function InboxSection({
   headingId = "bb-inbox-title",
   empty = "现在没有需要你处理的报障",
   hideWhenEmpty = false,
+  returnSource = "inbox",
 }: {
   inbox: Inbox;
   title?: string;
@@ -19,6 +21,8 @@ export function InboxSection({
   headingId?: string;
   empty?: string;
   hideWhenEmpty?: boolean;
+  /** 待我处理带回清单；我提交的不传。 */
+  returnSource?: BugReturnSource | null;
 }) {
   if (inbox.total === 0) {
     if (hideWhenEmpty) return null;
@@ -49,7 +53,7 @@ export function InboxSection({
           <ul className="bb-inbox-list">
             {group.items.map((item) => (
               <li key={item.id}>
-                <Link href={`/bugs/${item.id}`} className="bb-inbox-row">
+                <Link href={bugDetailHref(item.id, returnSource)} className="bb-inbox-row">
                   <PriorityMark priority={item.priority} />
                   <span className="bb-inbox-id">{item.publicId}</span>
                   <span className="bb-inbox-title">{item.title}</span>

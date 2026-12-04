@@ -113,6 +113,7 @@ export default async function ProjectsPage({
         icon={<IconTicket size={16} />}
         headingId="bb-mine-title"
         hideWhenEmpty
+        returnSource={null}
       />
 
       {projects.length === 0 ? (

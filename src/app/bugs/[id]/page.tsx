@@ -49,6 +49,11 @@ import { ProjectSwitcher } from "@/app/projects/[id]/ProjectSwitcher";
 import { Prose } from "@/components/Prose";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { bugListQueryFromUnknown } from "@/lib/bug-list-query";
+import {
+  bugReturnCrumbLabel,
+  bugReturnHref,
+  parseBugReturnSource,
+} from "@/lib/bug-return";
 import { absoluteAttachmentPath } from "@/lib/uploads";
 import { extractDocx } from "../../../../mcp/docx";
 import type { AttachmentRow, BugRow } from "@/lib/types";
@@ -208,14 +213,24 @@ export default async function BugDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ back?: string }>;
+  searchParams: Promise<{ back?: string; from?: string }>;
 }) {
   const identity = await requireUser();
   const { id } = await params;
   const sp = await searchParams;
   const listQuery = bugListQueryFromUnknown(sp.back);
+  const returnSource = parseBugReturnSource(sp.from);
   const bug = getBug(identity, Number(id));
   const project = getProject(identity, bug.project_id);
+  const returnTo = returnSource ? bugReturnHref(returnSource, project.id) : "";
+  const crumbHref = returnTo
+    ? returnTo
+    : `/projects/${project.id}/bugs${listQuery ? `?${listQuery}` : ""}`;
+  const crumbLabel = returnSource
+    ? returnSource === "inbox"
+      ? bugReturnCrumbLabel(returnSource)
+      : `${project.name} / ${bugReturnCrumbLabel(returnSource)}`
+    : `${project.name} / 报障`;
   const projects = listProjects(identity);
   const events = getBugEvents(identity, bug.id);
   const attachments = getAttachments("bug", bug.id);
@@ -247,11 +262,8 @@ export default async function BugDetailPage({
         />
       }
     >
-      <Link
-        href={`/projects/${project.id}/bugs${listQuery ? `?${listQuery}` : ""}`}
-        className="bb-crumb"
-      >
-        ← {project.name} / 报障
+      <Link href={crumbHref} className="bb-crumb">
+        ← {crumbLabel}
       </Link>
 
       <div className="bb-bug-title">
@@ -355,6 +367,7 @@ export default async function BugDetailPage({
                 bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""
               }
               brief={brief}
+              returnTo={returnTo}
             />
           </div>
           <div className="bb-card bb-section-card">
@@ -376,11 +389,8 @@ export default async function BugDetailPage({
           ) : null}
         </aside>
       </div>
-      <Link
-        href={`/projects/${project.id}/bugs${listQuery ? `?${listQuery}` : ""}`}
-        className="bb-crumb bb-crumb-end"
-      >
-        ← {project.name} / 报障
+      <Link href={crumbHref} className="bb-crumb bb-crumb-end">
+        ← {crumbLabel}
       </Link>
     </AppShell>
   );

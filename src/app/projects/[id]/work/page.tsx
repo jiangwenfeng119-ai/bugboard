@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { getProject } from "@/lib/services";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime, formatDateTimeShort } from "@/lib/time";
+import { bugDetailHref } from "@/lib/bug-return";
 import { loadProjectWork, type WorkAsk, type WorkBug } from "@/lib/work-board";
 import type { HandbookDecision } from "@/lib/handbook-text";
 import { NewBugPanel } from "../bugs/NewBugPanel";
@@ -118,7 +119,7 @@ function BugRow({ bug }: { bug: WorkBug }) {
   const createdFull = formatDateTime(bug.created_at);
   return (
     <li>
-      <Link className="bb-work-row" href={`/bugs/${bug.id}`}>
+      <Link className="bb-work-row" href={bugDetailHref(bug.id, "work")}>
         <span className="bb-bug-id">{bug.public_id}</span>
         <span className="bb-work-copy">
           <span className="bb-work-title">
@@ -163,7 +164,7 @@ function DecisionRow({ decision }: { decision: HandbookDecision }) {
   return (
     <li>
       {decision.bug_id ? (
-        <Link className="bb-work-row" href={`/bugs/${decision.bug_id}`}>
+        <Link className="bb-work-row" href={bugDetailHref(decision.bug_id, "work")}>
           {body}
         </Link>
       ) : (
