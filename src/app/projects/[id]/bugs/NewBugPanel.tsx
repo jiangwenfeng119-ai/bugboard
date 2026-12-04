@@ -123,7 +123,10 @@ export function NewBugPanel({
     if (!open) return;
     document.body.classList.add("bb-sheet-open");
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closePanel();
+      if (e.key !== "Escape") return;
+      // Image preview / other overlays mark the body; Esc should only dismiss them.
+      if (document.body.classList.contains("bb-modal-open")) return;
+      closePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => {

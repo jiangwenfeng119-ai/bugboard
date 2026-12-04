@@ -40,12 +40,16 @@ export function ImageLightbox({
     if (!open) return;
     document.body.classList.add("bb-modal-open");
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      // Capture + stop so parent sheets (e.g. 新建报障) do not also close.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       document.body.classList.remove("bb-modal-open");
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
