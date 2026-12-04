@@ -6331,6 +6331,46 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   line-clamp: 2;
 }
 
+.bb-change-note.is-expandable {
+  cursor: pointer;
+  border-radius: 4px;
+  outline-offset: 2px;
+}
+
+.bb-change-note.is-expandable:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+}
+
+.bb-change-note.is-expandable:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, white);
+}
+
+.bb-change-note-dialog {
+  width: min(40rem, 100%);
+}
+
+.bb-change-note-heading {
+  margin: 0 0 0.65rem;
+}
+
+.bb-change-note-full {
+  margin: 0;
+  max-height: min(28rem, calc(100dvh - 12rem));
+  overflow: auto;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-2) 88%, white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .bb-change-shas,
 .bb-change-bugs {
   display: flex;

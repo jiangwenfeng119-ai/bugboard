@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { EmptyState } from "@/components/EmptyState";
 import { HoverTip } from "@/components/HoverTip";
-import { IconTicket } from "@/components/Icons";
+import { IconChanges, IconTicket } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
+import { isVerticallyClamped } from "@/lib/change-note";
 import {
   canImmediateRelease,
   changesEmptyDescription,
@@ -336,7 +338,7 @@ export function ChangesPanel({
                     </td>
                     <td className="bb-title-cell">
                       <div>{item.title}</div>
-                      {item.note ? <div className="bb-change-note">{item.note}</div> : null}
+                      {item.note ? <ChangeNote text={item.note} heading={item.title} /> : null}
                     </td>
                     <td>{item.actor}</td>
                     <td>
@@ -402,6 +404,99 @@ function toneClass(tone: ChangeListItem["onlineTone"]) {
   if (tone === "ok") return "bb-change-ok";
   if (tone === "danger") return "bb-error";
   return "bb-muted";
+}
+
+function ChangeNote({ text, heading }: { text: string; heading: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [clamped, setClamped] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const titleId = useId();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setClamped(isVerticallyClamped(el));
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
+
+  useEffect(() => {
+    if (!open) return;
+    document.body.classList.add("bb-modal-open");
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.classList.remove("bb-modal-open");
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <div
+        ref={ref}
+        className={clamped ? "bb-change-note is-expandable" : "bb-change-note"}
+        role={clamped ? "button" : undefined}
+        tabIndex={clamped ? 0 : undefined}
+        aria-label={clamped ? "查看完整说明" : undefined}
+        onClick={clamped ? () => setOpen(true) : undefined}
+        onKeyDown={
+          clamped
+            ? (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setOpen(true);
+                }
+              }
+            : undefined
+        }
+      >
+        {text}
+      </div>
+      {open && mounted
+        ? createPortal(
+            <div className="bb-modal" role="presentation">
+              <button
+                type="button"
+                className="bb-modal-backdrop"
+                aria-label="关闭完整说明"
+                onClick={() => setOpen(false)}
+              />
+              <div
+                className="bb-modal-card is-compact bb-change-note-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+              >
+                <div className="bb-sheet-head">
+                  <SectionTitle id={titleId} size="md" icon={<IconChanges size={22} />}>
+                    完整说明
+                  </SectionTitle>
+                  <button type="button" className="bb-btn bb-btn-ghost" onClick={() => setOpen(false)}>
+                    关闭
+                  </button>
+                </div>
+                <div className="bb-sheet-body">
+                  <p className="bb-muted bb-change-note-heading">{heading}</p>
+                  <pre className="bb-change-note-full">{text}</pre>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
+    </>
+  );
 }
 
 function confirmCopy(mode: "run" | "mark", pendingCount: number, advancesBugs: boolean) {
