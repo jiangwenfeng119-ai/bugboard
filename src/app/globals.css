@@ -2699,8 +2699,24 @@ ol.bb-prompt-history {
   font-weight: 500;
 }
 
-.bb-work > .bb-prompt-lead {
-  margin: 0 0 0.55rem;
+.bb-work-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.bb-work-toolbar .bb-prompt-lead {
+  margin: 0.2rem 0 0;
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.bb-work-toolbar .bb-bugs-actions {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .bb-work-board {

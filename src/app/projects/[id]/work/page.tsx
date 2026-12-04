@@ -3,10 +3,12 @@ import Link from "next/link";
 import { IconBan, IconCheck, IconMessage, IconWrench } from "@/components/Icons";
 import { HoverTip } from "@/components/HoverTip";
 import { StatusBadge } from "@/components/StatusBadge";
+import { getProject } from "@/lib/services";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime, formatDateTimeShort } from "@/lib/time";
 import { loadProjectWork, type WorkAsk, type WorkBug } from "@/lib/work-board";
 import type { HandbookDecision } from "@/lib/handbook-text";
+import { NewBugPanel } from "../bugs/NewBugPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -17,13 +19,24 @@ export default async function ProjectWorkPage({
 }) {
   const identity = await requireUser();
   const { id } = await params;
-  const work = loadProjectWork(identity, Number(id));
+  const projectId = Number(id);
+  const project = getProject(identity, projectId);
+  const work = loadProjectWork(identity, projectId);
 
   return (
     <div className="bb-work">
-      <p className="bb-muted bb-prompt-lead">
-        打开项目先看这四栏。要筛选、新建或看全部单，去「报障」。
-      </p>
+      <div className="bb-bugs-toolbar bb-work-toolbar">
+        <p className="bb-muted bb-prompt-lead">
+          打开项目先看这四栏。可在本页右上角新建报障；要筛选或看全部单，去「报障」。
+        </p>
+        <div className="bb-bugs-actions">
+          <NewBugPanel
+            projectId={project.id}
+            repoUrl={project.github_url}
+            branch={project.default_branch}
+          />
+        </div>
+      </div>
       <div className="bb-work-board">
         <div className="bb-card bb-work-sheet">
           <Lane id="work-fix" title="该修" icon={<IconWrench size={16} />} empty="现在没有要修的报障。" bugColumns>
