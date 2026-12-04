@@ -510,17 +510,22 @@ export function projectWakeEnabled(projectId: number) {
 }
 
 export function latestDispatch(bugId: number): DispatchRecent | null {
-  const row = getDb()
+  const rows = listDispatchesForBug(bugId);
+  return rows[0] ?? null;
+}
+
+/** 同一张报障的历次分派，时间新的在前。 */
+export function listDispatchesForBug(bugId: number): DispatchRecent[] {
+  const rows = getDb()
     .prepare(
       `SELECT d.*, b.public_id AS public_id
        FROM agent_dispatches d
        LEFT JOIN bugs b ON b.id = d.bug_id
        WHERE d.bug_id = ?
-       ORDER BY d.id DESC
-       LIMIT 1`
+       ORDER BY d.id DESC`
     )
-    .get(bugId) as DispatchLogRow | undefined;
-  return row ? present(row) : null;
+    .all(bugId) as DispatchLogRow[];
+  return rows.map(present);
 }
 
 export function getDispatchSettings(identity: Identity, projectId: number): DispatchSettings {

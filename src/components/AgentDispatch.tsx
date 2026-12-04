@@ -15,6 +15,12 @@ import type {
 import { AGENT_MONITOR_POLL_MS } from "@/lib/agent-monitor";
 import { IconBell, IconEye } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
+import {
+  agentMovedLabel,
+  DISPATCH_HISTORY_PREVIEW,
+  visibleDispatchHistory,
+  type DispatchHistoryItem,
+} from "@/lib/dispatch-history";
 import { explainDispatchDetail } from "@/lib/dispatch-detail";
 import { formatDateTimeShort } from "@/lib/time";
 import { wakeButtonView } from "@/lib/wake-ui";
@@ -1029,23 +1035,26 @@ export function WakeBugButton({
 }: {
   bugId: number;
   canWake: boolean;
-  initial: DispatchRecent | null;
+  initial: DispatchHistoryItem[];
   hold?: string;
 }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [latestRow, setLatestRow] = useState(initial);
-  const latestKey = initial
-    ? `${initial.id}:${initial.status}:${initial.detail}:${initial.createdAt}`
-    : "";
+  const [expanded, setExpanded] = useState(false);
+  const [rows, setRows] = useState(initial);
+  const historyKey = initial
+    .map((item) => `${item.id}:${item.status}:${item.detail}:${item.agentMovedStatus}`)
+    .join("|");
 
   useEffect(() => {
-    setLatestRow(initial);
-  }, [initial, latestKey]);
+    setRows(initial);
+  }, [initial, historyKey]);
 
-  const latest = latestRow ? resultText(latestRow) : null;
+  const latestRow = rows[0] ?? null;
   const button = wakeButtonView(latestRow, loading);
+  const shown = visibleDispatchHistory(rows, expanded);
+  const hiddenCount = Math.max(0, rows.length - DISPATCH_HISTORY_PREVIEW);
 
   useEffect(() => {
     if (!button.inFlight || loading) return;
@@ -1064,20 +1073,18 @@ export function WakeBugButton({
         setError(data.error || "没能分派去修理");
         return;
       }
-      setLatestRow((prev) =>
-        prev
-          ? { ...prev, status: "pending", detail: "" }
-          : {
-              id: 0,
-              bugId,
-              publicId: null,
-              reason: "manual",
-              target: "webhook",
-              status: "pending",
-              detail: "",
-              createdAt: new Date().toISOString(),
-            }
-      );
+      const optimistic: DispatchHistoryItem = {
+        id: 0,
+        bugId,
+        publicId: null,
+        reason: "manual",
+        target: "webhook",
+        status: "pending",
+        detail: "",
+        createdAt: new Date().toISOString(),
+        agentMovedStatus: null,
+      };
+      setRows((prev) => [optimistic, ...prev]);
       router.refresh();
     } finally {
       setLoading(false);
@@ -1086,22 +1093,39 @@ export function WakeBugButton({
 
   return (
     <div className="bb-wake">
-      {latest ? (
-        <p className="bb-muted">
-          最近一次：{latest.head}
-          {latest.href ? (
-            <>
-              {" "}
-              <a href={latest.href} target="_blank" rel="noreferrer">
-                打开
-              </a>
-            </>
-          ) : null}
-          {latest.extra ? `。${latest.extra}` : ""}
-        </p>
-      ) : (
+      {rows.length === 0 ? (
         <p className="bb-muted">这张报障还没有分派去修理。</p>
+      ) : (
+        <ul className="bb-dispatch-log">
+          {shown.map((item) => {
+            const text = resultText(item);
+            const moved = agentMovedLabel(item.agentMovedStatus);
+            return (
+              <li key={`${item.id}-${item.createdAt}`}>
+                <span>
+                  {text.head}
+                  {moved ? ` · ${moved}` : ""}
+                </span>
+                {text.href ? (
+                  <a href={text.href} target="_blank" rel="noreferrer">
+                    打开
+                  </a>
+                ) : null}
+                {text.extra ? <span className="bb-muted">{text.extra}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
       )}
+      {hiddenCount > 0 ? (
+        <button
+          type="button"
+          className="bb-btn bb-btn-ghost"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? "收起更早的分派" : `查看更早的 ${hiddenCount} 次分派`}
+        </button>
+      ) : null}
       {hold ? <p className="bb-muted">{hold}</p> : null}
       {canWake ? (
         <button

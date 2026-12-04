@@ -33,7 +33,8 @@ import {
 } from "@/lib/services";
 import { WakeBugButton } from "@/components/AgentDispatch";
 import { agentBrief } from "@/lib/agent-brief";
-import { bugAwaitingAgent, latestDispatch, projectWakeEnabled } from "@/lib/dispatch";
+import { annotateDispatchHistory } from "@/lib/dispatch-history";
+import { bugAwaitingAgent, listDispatchesForBug, projectWakeEnabled } from "@/lib/dispatch";
 import { AskBeforeReport } from "@/app/projects/[id]/bugs/AskBeforeReport";
 import { BugActions } from "./BugActions";
 import {
@@ -222,9 +223,10 @@ export default async function BugDetailPage({
   const canSupplement = canAddSupplement(identity, bug);
   const canHandleBugs = isProjectAdmin(identity, bug.project_id);
   const isAdmin = isAdminRole(identity.role);
-  const dispatchLatest = latestDispatch(bug.id);
-  const wakeLatest = isAdmin ? dispatchLatest : null;
+  const dispatchHistory = annotateDispatchHistory(listDispatchesForBug(bug.id), events);
+  const dispatchLatest = dispatchHistory[0] ?? null;
   const wakeEnabled = isAdmin && projectWakeEnabled(bug.project_id);
+  const showWakePanel = wakeEnabled || dispatchHistory.length > 0;
   const brief = agentBrief({
     status: bug.status,
     productManager: project.product_manager,
@@ -359,7 +361,7 @@ export default async function BugDetailPage({
             <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
             <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />
           </div>
-          {wakeEnabled || wakeLatest ? (
+          {showWakePanel ? (
             <div className="bb-card bb-section-card">
               <SectionTitle icon={<IconBell size={16} />}>分派去修理</SectionTitle>
               <WakeBugButton
@@ -368,7 +370,7 @@ export default async function BugDetailPage({
                 hold={
                   bug.status === "needs_product" ? productAgentHold() : ""
                 }
-                initial={wakeLatest}
+                initial={dispatchHistory}
               />
             </div>
           ) : null}

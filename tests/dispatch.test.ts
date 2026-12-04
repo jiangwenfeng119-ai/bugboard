@@ -859,3 +859,29 @@ describe("agent wake", () => {
     expect(payload.prompt).toContain("不要删掉断言");
   });
 });
+
+describe("dispatch history for a bug", () => {
+  it("lists every wake for that bug newest first", async () => {
+    const { services, dispatch, identity, project } = await setup();
+    dispatch.setDispatchTransportForTests(async () => ({ status: 204, text: "" }));
+    dispatch.saveDispatchSettings(identity, project.id, {
+      webhookUrl: "http://127.0.0.1:3099/wake",
+      cursorEnabled: false,
+    });
+    const bug = services.createBug(identity, {
+      projectId: project.id,
+      title: "要看历次分派",
+    });
+    await dispatch.flushDispatches();
+    dispatch.wakeBugNow(identity, bug.id);
+    await dispatch.flushDispatches();
+    dispatch.wakeBugNow(identity, bug.id);
+    await dispatch.flushDispatches();
+
+    const history = dispatch.listDispatchesForBug(bug.id);
+    expect(history.length).toBeGreaterThanOrEqual(3);
+    expect(history[0]!.id).toBeGreaterThan(history[1]!.id);
+    expect(history.every((row) => row.bugId === bug.id)).toBe(true);
+    expect(dispatch.latestDispatch(bug.id)?.id).toBe(history[0]!.id);
+  });
+});
