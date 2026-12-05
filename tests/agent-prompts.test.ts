@@ -177,6 +177,13 @@ describe("agent prompts", () => {
     expect(ADMIN_AGENT_PROMPT).toContain("不要 push，不要 submit_fix");
     expect(ADMIN_AGENT_PROMPT).toContain("哪条测试没过");
     expect(ADMIN_AGENT_PROMPT).toContain("不另造测试");
+    expect(ADMIN_AGENT_PROMPT).toContain("按「提交前」交单");
+    expect(ADMIN_AGENT_PROMPT).toContain("覆盖不到、并且现有测试框架能断言这个现象");
+    expect(ADMIN_AGENT_PROMPT).toContain("改对之前应当失败");
+    expect(ADMIN_AGENT_PROMPT).toContain("不另造框架");
+    expect(ADMIN_AGENT_PROMPT).toContain("跑了哪条命令、结果是通过");
+    expect(ADMIN_AGENT_PROMPT).toContain("再按复现步骤走一遍");
+    expect(ADMIN_AGENT_PROMPT).toContain("交给报障人的说明不写命令、文件名或函数名");
   });
 
   it("keeps the nightly release prompt inside the product", () => {
@@ -208,6 +215,11 @@ describe("agent prompts", () => {
     expect(RELEASE_AGENT_PROMPT).toContain("开发目录的当前分支");
     expect(RELEASE_AGENT_PROMPT).toContain("不要删掉断言");
     expect(RELEASE_AGENT_PROMPT).toContain("已拦住并已叫醒");
+    expect(RELEASE_AGENT_PROMPT).toContain("其余复核通过、仍待发布的单当夜照常发布");
+    expect(RELEASE_AGENT_PROMPT).toContain("不要因此取消本项目的发布");
+    expect(RELEASE_AGENT_PROMPT).toContain("再发布一次");
+    expect(RELEASE_AGENT_PROMPT).not.toContain("当夜不跑发布命令");
+    expect(RELEASE_AGENT_PROMPT).not.toContain("其余仍待发布的单留到下一班");
     expect(RELEASE_AGENT_PROMPT).toContain("没有待发布也要推");
     expect(RELEASE_AGENT_PROMPT).toContain("deployMode 不是 restart 或 ecs_deploy 也要推");
     expect(RELEASE_AGENT_PROMPT).toContain("不要 force push");
@@ -250,17 +262,18 @@ describe("agent prompt revisions", () => {
       changes: expect.stringContaining("release_hold"),
     });
     expect(AGENT_PROMPT_REVISIONS.admin[0]).toMatchObject({
-      version: 23,
-      changes: expect.stringContaining("补充说明"),
+      version: 24,
+      changes: expect.stringContaining("提交前"),
     });
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("对照补充说明");
     expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("测试失败先改到通过");
-    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("对照补充说明");
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("按「提交前」交单");
     expect(AGENT_PROMPT_REVISIONS.release[0]).toMatchObject({
-      version: 7,
-      changes: expect.stringContaining("前 8 位"),
+      version: 8,
+      changes: expect.stringContaining("当夜照常发布"),
     });
-    expect(AGENT_PROMPT_REVISIONS.release[1].text).toContain("没有待发布也要推");
-    expect(AGENT_PROMPT_REVISIONS.release[1].text).not.toContain("前 12 位");
+    expect(AGENT_PROMPT_REVISIONS.release[1].text).toContain("当夜不跑发布命令");
+    expect(AGENT_PROMPT_REVISIONS.release[1].text).not.toContain("其余复核通过、仍待发布的单当夜照常发布");
   });
 
   it("still names the project on older user and admin prompts", () => {
