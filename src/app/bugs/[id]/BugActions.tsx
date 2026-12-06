@@ -13,7 +13,7 @@ import { SectionTitle } from "@/components/SectionTitle";
 import {
   ACTION_LABEL,
   type TransitionAction,
-} from "@/lib/state-machine";
+} from "@/lib/action-label";
 import {
   acceptProductNoteHint,
   bugPageActions,

@@ -53,7 +53,11 @@ export function InboxSection({
         <details
           key={`${group.projectId}:${openProjectId === group.projectId ? "open" : "idle"}`}
           className="bb-inbox-group"
-          defaultOpen={openProjectId === group.projectId}
+          ref={(node) => {
+            if (!node || openProjectId !== group.projectId || node.dataset.bbPrimed === "1") return;
+            node.open = true;
+            node.dataset.bbPrimed = "1";
+          }}
         >
           <summary className="bb-inbox-summary">
             <span className="bb-inbox-chevron" aria-hidden />

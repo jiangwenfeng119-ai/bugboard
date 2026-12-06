@@ -14,7 +14,6 @@ import {
   openBugCountsByProject,
   type ProjectAttentionCounts,
 } from "@/lib/services";
-import type { Role } from "@/lib/types";
 import { parseInboxOpenProject } from "@/lib/bug-return";
 import { CreateProjectForm } from "./CreateProjectForm";
 import { DeleteProjectButton } from "./DeleteProjectButton";
@@ -26,7 +25,7 @@ export const dynamic = "force-dynamic";
 function attentionChips(
   projectId: number,
   counts: ProjectAttentionCounts,
-  viewer: { role: Role; userId: number }
+  viewer: { role: string; userId: number }
 ) {
   const admin = isAdminRole(viewer.role);
   const confirm = {
