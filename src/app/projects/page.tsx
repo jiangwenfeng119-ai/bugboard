@@ -4,8 +4,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { IconArrowRight, IconFolder, IconInbox, IconTicket } from "@/components/Icons";
 import { projectLogoSrc } from "@/lib/project-logo-shared";
 import { resolveProjectSort, sortProjects } from "@/lib/project-sort";
-import { hasPermission, canEnterAdmin } from "@/lib/permissions";
-import { roleDisplayName } from "@/lib/account-roles";
+import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session-guard";
 import {
   bugTotalsByProject,
@@ -15,6 +14,7 @@ import {
   openBugCountsByProject,
   type ProjectAttentionCounts,
 } from "@/lib/services";
+import type { Role } from "@/lib/types";
 import { parseInboxOpenProject } from "@/lib/bug-return";
 import { CreateProjectForm } from "./CreateProjectForm";
 import { DeleteProjectButton } from "./DeleteProjectButton";
@@ -26,12 +26,9 @@ export const dynamic = "force-dynamic";
 function attentionChips(
   projectId: number,
   counts: ProjectAttentionCounts,
-  viewer: { role: string; userId: number }
+  viewer: { role: Role; userId: number }
 ) {
-  const admin = hasPermission(
-    { kind: "user", userId: viewer.userId, role: viewer.role, username: "" },
-    "projects.all"
-  );
+  const admin = isAdminRole(viewer.role);
   const confirm = {
     key: "awaiting",
     count: counts.awaitingConfirm,
@@ -88,16 +85,11 @@ export default async function ProjectsPage({
   const inbox = listInbox(identity);
   const mine = listMyOpenBugs(identity);
   const openCounts = openBugCountsByProject(identity);
-  const canManage = hasPermission(identity, "projects.create");
-  const canDelete = hasPermission(identity, "projects.delete");
+  const canManage = isAdminRole(identity.role);
+  const canDelete = isSuperAdminRole(identity.role);
 
   return (
-    <AppShell
-      username={identity.username}
-      role={identity.role}
-      roleName={roleDisplayName(identity.role)}
-      canEnterAdmin={canEnterAdmin(identity)}
-    >
+    <AppShell username={identity.username} role={identity.role}>
       <div className="bb-page-head">
         <div>
           <h1 className="bb-title-with-icon">
