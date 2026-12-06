@@ -4,7 +4,7 @@ import { SectionTitle } from "@/components/SectionTitle";
 import { HandbookSection } from "./HandbookSection";
 import { getHandbook } from "@/lib/handbook";
 import { conclusionLabel } from "@/lib/handbook-text";
-import { isAdminRole } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { getProject } from "@/lib/services";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime } from "@/lib/time";
@@ -26,7 +26,7 @@ export default async function HandbookPage({
   const projectId = Number(id);
   const project = getProject(identity, projectId);
   const handbook = getHandbook(projectId);
-  const canEdit = isAdminRole(identity.role);
+  const canEdit = hasPermission(identity, "handbook.edit");
   const featureMap = readFeatureMap(identity, projectId);
   const codeGraph = readCodeGraph(identity, projectId);
   const gaps = listAskGaps(identity, projectId);

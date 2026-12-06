@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
 import { getDb, nowIso } from "./db";
-import { requireAdmin } from "./permissions";
+import { requirePermission } from "./permissions";
 import { logoExtension, logoFileError } from "./project-logo-shared";
 import { getProject } from "./services";
 import type { Identity, ProjectRow } from "./types";
@@ -33,7 +33,7 @@ export function setProjectLogo(
   projectId: number,
   file: { filename: string; buffer: Buffer }
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   const project = getProject(identity, projectId);
   const ext = assertLogoFile(file.filename, file.buffer);
   const rel = path.join("project-logos", String(projectId), `${nanoid(10)}${ext}`);
@@ -54,7 +54,7 @@ export function setProjectLogo(
 }
 
 export function removeProjectLogo(identity: Identity, projectId: number) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   const project = getProject(identity, projectId);
   const updatedAt = nowIso();
   getDb()

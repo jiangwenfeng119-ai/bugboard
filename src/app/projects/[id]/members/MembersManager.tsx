@@ -18,10 +18,12 @@ export function MembersManager({
   projectId,
   members,
   users,
+  roleNames,
 }: {
   projectId: number;
   members: Member[];
   users: { id: number; username: string; active: boolean }[];
+  roleNames: Record<string, string>;
 }) {
   const router = useRouter();
   const [userIds, setUserIds] = useState<string[]>([]);
@@ -172,7 +174,7 @@ export function MembersManager({
                       <div className="bb-members-user">
                         <span className="bb-members-username">{m.username}</span>
                         <span className="bb-muted bb-members-meta">
-                          账号：{roleLabel(m.account_role)}
+                          账号：{roleNames[m.account_role] || roleLabel(m.account_role)}
                           {!m.active ? " · 已停用" : ""}
                         </span>
                       </div>

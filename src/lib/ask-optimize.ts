@@ -8,7 +8,7 @@ import {
   type AskJudgment,
 } from "./ask-core";
 import { getDb, nowIso } from "./db";
-import { isAdminRole } from "./roles";
+import { hasPermission } from "./permissions";
 import { resolveActorLabel } from "./services";
 import type { Identity } from "./types";
 
@@ -62,7 +62,7 @@ export type AskOptimizationRow = {
 };
 
 function requireAccountAdmin(identity: Identity) {
-  if (!isAdminRole(identity.role)) throw new Error("需要管理员权限");
+  if (!hasPermission(identity, "admin.enter")) throw new Error("需要管理员权限");
 }
 
 function sign(secret: string, body: string) {

@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { IconUsers } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
-import { isAdminRole } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
+import { roleNameMap } from "@/lib/account-roles";
 import { requireUser } from "@/lib/session-guard";
 import { listMembers, listUsers } from "@/lib/services";
 import { MembersManager } from "./MembersManager";
@@ -14,7 +15,7 @@ export default async function MembersPage({
   params: Promise<{ id: string }>;
 }) {
   const identity = await requireUser();
-  if (!isAdminRole(identity.role)) redirect(`/projects/${(await params).id}/work`);
+  if (!hasPermission(identity, "members.manage")) redirect(`/projects/${(await params).id}/work`);
   const { id } = await params;
   const members = listMembers(identity, Number(id));
   const users = listUsers(identity);
@@ -54,6 +55,7 @@ export default async function MembersPage({
       <MembersManager
         projectId={Number(id)}
         members={members}
+        roleNames={roleNameMap()}
         users={users.map((u) => ({
           id: u.id,
           username: u.username,

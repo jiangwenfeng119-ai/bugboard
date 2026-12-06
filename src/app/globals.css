@@ -7116,6 +7116,227 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   margin-bottom: 0;
 }
 
+.bb-people-tabs {
+  display: flex;
+  gap: 1.25rem;
+  margin: 0 0 1.15rem;
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.bb-people-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: -1px;
+  padding: 0.15rem 0 0.7rem;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-muted);
+  font-size: 1.02rem;
+  font-weight: 550;
+  letter-spacing: 0;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.bb-people-tab:hover {
+  color: var(--ink);
+}
+
+.bb-people-tab[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 650;
+  border-bottom-color: var(--accent);
+}
+
+.bb-role-desk {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.bb-role-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bb-role-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.62rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bb-role-item:hover {
+  background: color-mix(in srgb, var(--surface-2) 80%, white);
+}
+
+.bb-role-item[aria-current="true"] {
+  background: var(--surface-2);
+  font-weight: 650;
+}
+
+.bb-role-item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bb-role-mark {
+  flex: none;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.bb-role-new {
+  width: 100%;
+  margin-top: 0.75rem;
+  justify-content: center;
+}
+
+.bb-role-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.bb-role-heading {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+.bb-role-name {
+  font-size: 1.05rem;
+  font-weight: 650;
+  max-width: 18rem;
+}
+
+.bb-role-meta,
+.bb-role-empty {
+  margin: 0.35rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.bb-role-empty {
+  margin-bottom: 0.9rem;
+}
+
+.bb-perm-group {
+  margin-top: 1.25rem;
+}
+
+.bb-perm-group h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.bb-perm-group .bb-role-meta {
+  margin-bottom: 0.45rem;
+}
+
+.bb-perm-list {
+  border-top: 1px solid var(--line);
+}
+
+.bb-perm {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.72rem 0.55rem;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 180ms var(--ease-out);
+}
+
+.bb-perm:hover {
+  background: color-mix(in srgb, var(--surface-2) 72%, white);
+}
+
+.bb-perm.is-on {
+  background: color-mix(in srgb, var(--accent) 8%, white);
+}
+
+.bb-perm.is-locked {
+  cursor: default;
+}
+
+.bb-perm.is-locked:hover {
+  background: transparent;
+}
+
+.bb-perm.is-locked.is-on,
+.bb-perm.is-locked.is-on:hover {
+  background: color-mix(in srgb, var(--accent) 8%, white);
+}
+
+.bb-perm input {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.bb-perm-name {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.bb-perm-desc {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.bb-role-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 800px) {
+  .bb-role-desk {
+    grid-template-columns: 1fr;
+  }
+
+  .bb-role-detail-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
 @media (max-width: 640px) {
   .bb-agent-monitor-head {
     flex-direction: column;

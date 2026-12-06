@@ -1,7 +1,7 @@
 import { readBehavior, readBehaviors } from "./behavior";
 import { getDb, nowIso } from "./db";
 import { deployModeOf, pokeReleaseRunner, type DeployMode } from "./dispatch";
-import { isProjectAdmin, requireAdmin } from "./permissions";
+import { isProjectAdmin, requirePermission } from "./permissions";
 import {
   assertProjectChangeAdmin,
   insertChange,
@@ -235,7 +235,7 @@ export type ReleaseJob = {
 
 /** 把一条排队的发布领成执行中。project 可填缩写或 slug。 */
 export function claimQueuedRelease(identity: Identity, projectKey?: string): ReleaseJob | null {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "release.run")) throw new Error("需要管理员权限");
   const key = projectKey?.trim() || "";
   const folded = key.toLowerCase();
   return getDb().transaction(() => {
@@ -296,7 +296,7 @@ export function claimQueuedRelease(identity: Identity, projectKey?: string): Rel
 
 /** 给 release_schedule 刚好是 at（HH:MM）、会自动部署、并且还有待发布内容的项目各入队一条。 */
 export function enqueueScheduledReleases(identity: Identity, at: string) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "release.run")) throw new Error("需要管理员权限");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new Error("定时无效");
   const rows = getDb()
     .prepare(

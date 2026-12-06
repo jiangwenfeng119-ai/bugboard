@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session-guard";
-import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { bugListQuery } from "@/lib/bug-list-query";
 import { BUG_SORT_KEYS, getProject, listBugs, listProjectReporters, resolveBugSort, type BugSortKey } from "@/lib/services";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -92,8 +92,8 @@ export default async function BugsPage({
   }>;
 }) {
   const identity = await requireUser();
-  const isAdmin = isAdminRole(identity.role);
-  const canDelete = isSuperAdminRole(identity.role);
+  const isAdmin = hasPermission(identity, "projects.all");
+  const canDelete = hasPermission(identity, "bugs.delete");
   const { id } = await params;
   const sp = await searchParams;
   const explicitSort = (BUG_SORT_KEYS as readonly string[]).includes(sp.sort || "");

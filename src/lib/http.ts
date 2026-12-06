@@ -21,6 +21,12 @@ const FORBIDDEN = new Set([
   "无权使用该附件",
   "只有超级管理员可以创建管理员级 Key",
   "只有超级管理员可以管理管理员级 Key",
+  "不能分配超出自己权限的角色",
+  "不能修改超出自己权限的角色",
+  "不能修改系统角色",
+  "无权修改这个账号",
+  "没有提报权限",
+  "没有验收权限",
 ]);
 
 export function statusForMessage(message: string) {

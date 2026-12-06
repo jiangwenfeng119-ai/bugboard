@@ -15,7 +15,7 @@ import {
   HANDBOOK_RELEASE_MAX,
   HANDBOOK_USAGE_MAX,
 } from "./limits";
-import { canAccessProject, requireAdmin } from "./permissions";
+import { canAccessProject, requirePermission } from "./permissions";
 import type { ActorType, Identity } from "./types";
 
 const SECTION_LIMITS = {
@@ -98,7 +98,7 @@ export function updateHandbook(
   projectId: number,
   body: Record<string, unknown>
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   const project = getDb().prepare("SELECT id FROM projects WHERE id = ?").get(projectId);
   if (!project) throw new Error("项目不存在");
   if (!canAccessProject(identity, projectId)) throw new Error("无权访问该项目");

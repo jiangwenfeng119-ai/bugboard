@@ -1,7 +1,7 @@
-import { isAdminRole } from "./roles";
+import { hasPermission } from "./permissions";
 import type { ActorType, BugStatus, Identity } from "./types";
 
-export { isAdminRole };
+export { isAdminRole } from "./roles";
 
 export type TransitionAction =
   | "start_fix"
@@ -177,22 +177,39 @@ function canConfirmFix(
   return asAdmin && reporterType === "api_key";
 }
 
+function mayAdmin(
+  action: TransitionAction,
+  asAdmin: boolean,
+  adminActions?: ReadonlySet<TransitionAction>
+) {
+  return asAdmin || !!adminActions?.has(action);
+}
+
+function mayReport(identity: Identity, action: TransitionAction) {
+  if (action === "provide_info") {
+    return hasPermission(identity, "bugs.report") || hasPermission(identity, "bugs.verify");
+  }
+  return hasPermission(identity, "bugs.verify");
+}
+
 export function allowedActions(
   identity: Identity,
   status: BugStatus,
   reporterType: ActorType,
   reporterId: number,
-  asAdmin: boolean
+  asAdmin: boolean,
+  adminActions?: ReadonlySet<TransitionAction>
 ): TransitionAction[] {
-  const admin = asAdmin;
   const reporter = isReporter(identity, reporterType, reporterId);
   return TRANSITIONS.filter((t) => {
     if (!t.from.includes(status)) return false;
     if (t.action === "confirm_fix") {
-      return canConfirmFix(identity, reporterType, reporterId, admin);
+      if (!canConfirmFix(identity, reporterType, reporterId, asAdmin)) return false;
+      if (reporter && !hasPermission(identity, "bugs.verify")) return false;
+      return true;
     }
-    if (t.who === "admin") return admin;
-    return reporter;
+    if (t.who === "admin") return mayAdmin(t.action, asAdmin, adminActions);
+    return reporter && mayReport(identity, t.action);
   }).map((t) => t.action);
 }
 
@@ -209,13 +226,14 @@ export function validateTransition(params: {
   reporterId: number;
   note?: string | null;
   asAdmin: boolean;
+  adminActions?: ReadonlySet<TransitionAction>;
   requestInfoFrom?: BugStatus | null;
 }): { ok: true; to: BugStatus } | { ok: false; error: string } {
   const spec = findTransition(params.action, params.from);
   if (!spec) {
     return { ok: false, error: "当前状态不允许该操作" };
   }
-  const admin = params.asAdmin;
+  const admin = mayAdmin(params.action, params.asAdmin, params.adminActions);
   if (spec.who === "admin" && !admin) {
     return { ok: false, error: "需要管理员权限" };
   }
@@ -225,7 +243,7 @@ export function validateTransition(params: {
         params.identity,
         params.reporterType,
         params.reporterId,
-        admin
+        params.asAdmin
       )
     ) {
       return {
@@ -236,11 +254,22 @@ export function validateTransition(params: {
             : "仅原报障人可执行此操作",
       };
     }
-  } else if (
-    spec.who === "reporter" &&
-    !isReporter(params.identity, params.reporterType, params.reporterId)
-  ) {
-    return { ok: false, error: "仅原报障人可执行此操作" };
+    if (
+      isReporter(params.identity, params.reporterType, params.reporterId) &&
+      !hasPermission(params.identity, "bugs.verify")
+    ) {
+      return { ok: false, error: "没有验收权限" };
+    }
+  } else if (spec.who === "reporter") {
+    if (!isReporter(params.identity, params.reporterType, params.reporterId)) {
+      return { ok: false, error: "仅原报障人可执行此操作" };
+    }
+    if (!mayReport(params.identity, spec.action)) {
+      return {
+        ok: false,
+        error: spec.action === "provide_info" ? "没有提报权限" : "没有验收权限",
+      };
+    }
   }
   if (spec.noteRequired && !params.note?.trim()) {
     return { ok: false, error: "请填写说明" };

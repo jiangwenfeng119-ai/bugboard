@@ -15,8 +15,8 @@ import {
   IconEye,
   IconPencil,
 } from "@/components/Icons";
-import { isProjectAdmin } from "@/lib/permissions";
-import { isAdminRole } from "@/lib/roles";
+import { roleDisplayName } from "@/lib/account-roles";
+import { canEnterAdmin, hasPermission, isProjectAdmin } from "@/lib/permissions";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime } from "@/lib/time";
 import {
@@ -236,11 +236,15 @@ export default async function BugDetailPage({
   const attachments = getAttachments("bug", bug.id);
   const actions = bugPageActions(bugActions(identity, bug));
   const canSupplement = canAddSupplement(identity, bug);
-  const canHandleBugs = isProjectAdmin(identity, bug.project_id);
-  const isAdmin = isAdminRole(identity.role);
+  const canHandleBugs =
+    isProjectAdmin(identity, bug.project_id) ||
+    hasPermission(identity, "bugs.accept") ||
+    hasPermission(identity, "bugs.invalid") ||
+    hasPermission(identity, "bugs.product");
+  const canWake = hasPermission(identity, "dispatch.configure");
   const dispatchHistory = annotateDispatchHistory(listDispatchesForBug(bug.id), events);
   const dispatchLatest = dispatchHistory[0] ?? null;
-  const wakeEnabled = isAdmin && projectWakeEnabled(bug.project_id);
+  const wakeEnabled = canWake && projectWakeEnabled(bug.project_id);
   const showWakePanel = wakeEnabled || dispatchHistory.length > 0;
   const brief = agentBrief({
     status: bug.status,
@@ -255,6 +259,8 @@ export default async function BugDetailPage({
     <AppShell
       username={identity.username}
       role={identity.role}
+      roleName={roleDisplayName(identity.role)}
+      canEnterAdmin={canEnterAdmin(identity)}
       projectSwitcher={
         <ProjectSwitcher
           currentId={project.id}

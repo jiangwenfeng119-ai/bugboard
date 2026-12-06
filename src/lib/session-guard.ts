@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { resolveSessionIdentity } from "./auth";
 import { isSetupComplete } from "./db";
-import { isAdminRole } from "./roles";
+import { canEnterAdmin } from "./permissions";
 
 export async function requireUser() {
   if (!isSetupComplete()) redirect("/setup");
@@ -12,6 +12,6 @@ export async function requireUser() {
 
 export async function requireAdminUser() {
   const identity = await requireUser();
-  if (!isAdminRole(identity.role)) redirect("/projects");
+  if (!canEnterAdmin(identity)) redirect("/projects");
   return identity;
 }

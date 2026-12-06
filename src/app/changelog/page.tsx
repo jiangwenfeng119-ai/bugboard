@@ -3,6 +3,8 @@ import { AppShell } from "@/components/AppShell";
 import { Prose } from "@/components/Prose";
 import { IconClock } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
+import { roleDisplayName } from "@/lib/account-roles";
+import { canEnterAdmin } from "@/lib/permissions";
 import { appVersion, readProductChangelog } from "@/lib/product-docs";
 import { requireUser } from "@/lib/session-guard";
 
@@ -17,7 +19,12 @@ export default async function ChangelogPage() {
   const changelog = readProductChangelog();
 
   return (
-    <AppShell username={identity.username} role={identity.role}>
+    <AppShell
+      username={identity.username}
+      role={identity.role}
+      roleName={roleDisplayName(identity.role)}
+      canEnterAdmin={canEnterAdmin(identity)}
+    >
       <div className="bb-read">
         <div className="bb-page-head">
           <div>

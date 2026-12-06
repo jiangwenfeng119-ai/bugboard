@@ -9,7 +9,7 @@ import {
   type WakeSource,
 } from "./behavior-shared";
 import { getDb, nowIso } from "./db";
-import { canAccessProject, requireAdmin } from "./permissions";
+import { canAccessProject, requirePermission } from "./permissions";
 import type { Identity, Priority } from "./types";
 
 export {
@@ -192,7 +192,7 @@ export function parseBehaviorInput(value: unknown): BehaviorSettings {
 }
 
 function requireBehaviorAdmin(identity: Identity, projectId: number) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "behavior.configure")) throw new Error("需要管理员权限");
   const project = getDb().prepare("SELECT id FROM projects WHERE id = ?").get(projectId) as
     | { id: number }
     | undefined;
@@ -209,7 +209,7 @@ export type BehaviorOverview = {
 };
 
 export function listBehaviorOverviews(identity: Identity): BehaviorOverview[] {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "behavior.configure")) throw new Error("需要管理员权限");
   const rows = getDb()
     .prepare(
       `SELECT p.id AS project_id, p.name AS project_name, d.*

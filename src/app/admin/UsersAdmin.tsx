@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { IconMinus, IconUsers } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
-import { isSuperAdminRole, roleLabel } from "@/lib/roles";
 
 type User = {
   id: number;
@@ -19,18 +18,24 @@ type User = {
 export function UsersAdmin({
   users,
   currentUserId,
-  actorRole,
+  roleChoices,
+  roleNames,
+  assignableIds,
 }: {
   users: User[];
   currentUserId: number;
-  actorRole: string;
+  roleChoices: { id: string; name: string }[];
+  roleNames: Record<string, string>;
+  assignableIds: string[];
 }) {
   const router = useRouter();
-  const canAppointSuperAdmin = isSuperAdminRole(actorRole);
+  const defaultRole = roleChoices.some((choice) => choice.id === "user")
+    ? "user"
+    : roleChoices[0]?.id ?? "user";
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"user" | "admin" | "superadmin">("user");
+  const [role, setRole] = useState(defaultRole);
   const [editing, setEditing] = useState<User | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -39,7 +44,7 @@ export function UsersAdmin({
     setUsername("");
     setEmail("");
     setPassword("");
-    setRole("user");
+    setRole(defaultRole);
   }
 
   async function onSubmit(e: FormEvent) {
@@ -121,15 +126,13 @@ export function UsersAdmin({
           style={{ width: "auto" }}
           aria-label="角色"
           value={role}
-          onChange={(e) =>
-            setRole(e.target.value as "user" | "admin" | "superadmin")
-          }
+          onChange={(e) => setRole(e.target.value)}
         >
-          <option value="user">用户</option>
-          <option value="admin">管理员</option>
-          {canAppointSuperAdmin ? (
-            <option value="superadmin">超级管理员</option>
-          ) : null}
+          {roleChoices.map((choice) => (
+            <option key={choice.id} value={choice.id}>
+              {choice.name}
+            </option>
+          ))}
         </select>
         <button className="bb-btn" type="submit" disabled={loading}>
           创建
@@ -149,13 +152,16 @@ export function UsersAdmin({
         </thead>
         <tbody>
           {users.map((u) => {
-            const locked =
-              u.role === "superadmin" && !canAppointSuperAdmin;
+            const locked = !assignableIds.includes(u.role);
+            const lockedTitle =
+              u.role === "superadmin"
+                ? "只有超级管理员可以修改超级管理员"
+                : "这个角色超出你的权限";
             return (
             <tr key={u.id}>
               <td>{u.username}</td>
               <td>{u.email || "—"}</td>
-              <td>{roleLabel(u.role)}</td>
+              <td>{roleNames[u.role] || u.role}</td>
               <td>{u.active ? "启用" : "禁用"}</td>
               <td>
                 <div className="bb-cell-actions">
@@ -165,7 +171,7 @@ export function UsersAdmin({
                   onClick={() => setEditing(u)}
                   disabled={locked}
                   aria-label={`编辑 ${u.username}`}
-                  title={locked ? "只有超级管理员可以修改超级管理员" : undefined}
+                  title={locked ? lockedTitle : undefined}
                 >
                   编辑
                 </button>
@@ -175,7 +181,7 @@ export function UsersAdmin({
                   onClick={() => toggleActive(u.id, !u.active)}
                   disabled={locked}
                   aria-label={`${u.active ? "禁用" : "启用"} ${u.username}`}
-                  title={locked ? "只有超级管理员可以修改超级管理员" : undefined}
+                  title={locked ? lockedTitle : undefined}
                 >
                   {u.active ? "禁用" : "启用"}
                 </button>
@@ -186,14 +192,14 @@ export function UsersAdmin({
                   disabled={locked || u.id === currentUserId}
                   aria-label={
                     locked
-                      ? "只有超级管理员可以修改超级管理员"
+                      ? lockedTitle
                       : u.id === currentUserId
                         ? "不能删除当前登录账号"
                         : `删除用户 ${u.username}`
                   }
                   title={
                     locked
-                      ? "只有超级管理员可以修改超级管理员"
+                      ? lockedTitle
                       : u.id === currentUserId
                         ? "不能删除当前登录账号"
                         : "删除用户"
@@ -212,7 +218,7 @@ export function UsersAdmin({
       {editing ? (
         <UserEditDialog
           user={editing}
-          canAppointSuperAdmin={canAppointSuperAdmin}
+          roleChoices={roleChoices}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -226,12 +232,12 @@ export function UsersAdmin({
 
 function UserEditDialog({
   user,
-  canAppointSuperAdmin,
+  roleChoices,
   onClose,
   onSaved,
 }: {
   user: User;
-  canAppointSuperAdmin: boolean;
+  roleChoices: { id: string; name: string }[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -240,9 +246,7 @@ function UserEditDialog({
   const [username, setUsername] = useState(user.username);
   const [email, setEmail] = useState(user.email || "");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"user" | "admin" | "superadmin">(
-    user.role === "superadmin" ? "superadmin" : user.role === "admin" ? "admin" : "user"
-  );
+  const [role, setRole] = useState(user.role);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -352,11 +356,16 @@ function UserEditDialog({
               id="bb-user-edit-role"
               className="bb-select"
               value={role}
-              onChange={(e) => setRole(e.target.value as "user" | "admin" | "superadmin")}
+              onChange={(e) => setRole(e.target.value)}
             >
-              <option value="user">用户</option>
-              <option value="admin">管理员</option>
-              {canAppointSuperAdmin ? <option value="superadmin">超级管理员</option> : null}
+              {(roleChoices.some((choice) => choice.id === role)
+                ? roleChoices
+                : [{ id: role, name: role }, ...roleChoices]
+              ).map((choice) => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.name}
+                </option>
+              ))}
             </select>
           </div>
           {error ? <p className="bb-error">{error}</p> : null}

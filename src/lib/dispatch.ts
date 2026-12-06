@@ -10,7 +10,7 @@ import { getDb, nowIso } from "./db";
 import { formatDecisionPrompt } from "./handbook-text";
 import { getHandbook } from "./handbook";
 import { glossaryPrompt } from "./glossary";
-import { canAccessProject, requireAdmin } from "./permissions";
+import { canAccessProject, requirePermission } from "./permissions";
 import type { AttachmentRow, BugRow, Identity, ProjectRow } from "./types";
 import { AGENT_MONITOR_POLL_MS } from "./agent-monitor";
 import { absoluteAttachmentPath } from "./uploads";
@@ -469,7 +469,7 @@ function readConfig(projectId: number) {
 }
 
 function requireProjectAdmin(identity: Identity, projectId: number) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "dispatch.configure")) throw new Error("需要管理员权限");
   const project = getDb()
     .prepare("SELECT * FROM projects WHERE id = ?")
     .get(projectId) as ProjectRow | undefined;
@@ -562,7 +562,7 @@ export function getDispatchSettings(identity: Identity, projectId: number): Disp
 }
 
 export function listDispatchOverviews(identity: Identity): DispatchOverview[] {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "dispatch.configure")) throw new Error("需要管理员权限");
   const rows = getDb()
     .prepare(
       `SELECT p.id AS project_id, p.name AS project_name,
@@ -1376,7 +1376,7 @@ async function probeLocalWakeUrl(url: string, secret: string) {
 }
 
 export async function getAgentMonitor(identity: Identity): Promise<AgentMonitorSnapshot> {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "dispatch.configure")) throw new Error("需要管理员权限");
   const runtime = cursorRuntime();
   const rows = getDb()
     .prepare(
@@ -1533,7 +1533,7 @@ export function bugAwaitingAgent(bug: Pick<BugRow, "id" | "status">) {
 }
 
 export function wakeBugNow(identity: Identity, bugId: number) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "dispatch.configure")) throw new Error("需要管理员权限");
   const bug = getDb().prepare("SELECT * FROM bugs WHERE id = ?").get(bugId) as BugRow | undefined;
   if (!bug) throw new Error("报障不存在");
   if (!canAccessProject(identity, bug.project_id)) throw new Error("无权访问该项目");

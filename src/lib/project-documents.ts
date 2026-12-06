@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { nanoid } from "nanoid";
 import { getDb, nowIso } from "./db";
-import { canAccessProject, requireAdmin } from "./permissions";
+import { canAccessProject, requirePermission } from "./permissions";
 import type { Identity } from "./types";
 import { absoluteAttachmentPath, assertAllowedUpload } from "./uploads";
 
@@ -78,7 +78,7 @@ export function addProjectDocuments(
   kind: string,
   files: { filename: string; mime: string; buffer: Buffer }[]
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   requireProject(identity, projectId);
   if (!isDocumentKind(kind)) throw new Error("文档类型无效");
   if (files.length === 0) throw new Error("请选择文件");
@@ -124,7 +124,7 @@ export function deleteProjectDocument(
   projectId: number,
   documentId: number
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   requireProject(identity, projectId);
   const row = getDb()
     .prepare(

@@ -4,7 +4,7 @@ import path from "path";
 import { gunzipSync } from "zlib";
 import { reportExcerpt } from "./code-graph-text";
 import { getDb, nowIso } from "./db";
-import { canAccessProject, requireAdmin } from "./permissions";
+import { canAccessProject, requirePermission } from "./permissions";
 import { getProject } from "./services";
 import type { Identity } from "./types";
 import { absoluteAttachmentPath } from "./uploads";
@@ -99,7 +99,7 @@ export function saveCodeGraph(
   projectId: number,
   input: { sha?: string; report?: string; nodes?: number; edges?: number; html?: string }
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   if (!canAccessProject(identity, projectId)) throw new Error("无权访问该项目");
   getProject(identity, projectId);
   const sha = String(input.sha || "").trim();

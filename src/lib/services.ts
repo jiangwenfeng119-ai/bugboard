@@ -31,13 +31,16 @@ import { assertTestStepLink, testStepImagePaths, writeTestStepLink } from "./tes
 import { parseBugEvidence, type BugEvidenceInput } from "./evidence";
 import {
   canAccessProject,
+  canAssignRole,
+  hasPermission,
   isProjectAdmin,
   listAccessibleProjectIds,
+  permissionsOf,
   projectAdminIds,
-  requireAdmin,
+  requireAnyPermission,
+  requirePermission,
 } from "./permissions";
 import { matchesProductManager } from "./product-manager-match";
-import { isAdminRole } from "./roles";
 import { claimStagedUploads } from "./staged";
 import {
   ACTION_LABEL,
@@ -188,7 +191,7 @@ export function createProject(
   data: { name: string; description?: string; slug?: string; code?: string } &
     Partial<ProjectProfile>
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "projects.create")) throw new Error("需要管理员权限");
   const name = data.name.trim();
   if (!name) throw new Error("项目名称必填");
   const requestedSlug = (data.slug || slugify(name)).trim();
@@ -247,7 +250,7 @@ export function createProject(
 }
 
 export function deleteProject(identity: Identity, projectId: number) {
-  if (identity.role !== "superadmin") throw new Error("无权删除项目");
+  if (!hasPermission(identity, "projects.delete")) throw new Error("无权删除项目");
   const project = getDb()
     .prepare("SELECT id FROM projects WHERE id = ?")
     .get(projectId);
@@ -302,7 +305,7 @@ export function updateProject(
   projectId: number,
   data: { name?: string; description?: string; code?: string } & Partial<ProjectProfile>
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "handbook.edit")) throw new Error("需要管理员权限");
   const existing = getProject(identity, projectId);
   const name = (data.name === undefined ? existing.name : data.name).trim();
   if (!name) throw new Error("项目名称必填");
@@ -348,7 +351,7 @@ export function updateProject(
 
 export function listMembers(identity: Identity, projectId: number) {
   getProject(identity, projectId);
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "members.manage")) throw new Error("需要管理员权限");
   return getDb()
     .prepare(
       `SELECT u.id, u.username, pm.role, u.role AS account_role, u.active
@@ -377,7 +380,7 @@ export function addMember(
   role: string = "user"
 ) {
   getProject(identity, projectId);
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "members.manage")) throw new Error("需要管理员权限");
   const projectRole = assertProjectRole(role);
   const user = getDb().prepare("SELECT id FROM users WHERE id = ?").get(userId);
   if (!user) throw new Error("用户不存在");
@@ -404,7 +407,7 @@ export function updateMemberRole(
   role: string
 ) {
   getProject(identity, projectId);
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "members.manage")) throw new Error("需要管理员权限");
   const projectRole = assertProjectRole(role);
   const info = getDb()
     .prepare(
@@ -423,14 +426,14 @@ export function removeMember(
   userId: number
 ) {
   getProject(identity, projectId);
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "members.manage")) throw new Error("需要管理员权限");
   getDb()
     .prepare("DELETE FROM project_members WHERE project_id = ? AND user_id = ?")
     .run(projectId, userId);
 }
 
 export function listUsers(identity: Identity) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  requireAnyPermission(identity, ["users.manage", "users.appoint_superadmin", "members.manage"]);
   return getDb()
     .prepare(`SELECT ${USER_PUBLIC_COLS} FROM users ORDER BY id`)
     .all() as Omit<UserRow, "password_hash">[];
@@ -438,9 +441,9 @@ export function listUsers(identity: Identity) {
 
 export async function createUser(
   identity: Identity,
-  data: { username: string; password: string; role: Role; email?: string }
+  data: { username: string; password: string; role: string; email?: string }
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "users.manage")) throw new Error("需要管理员权限");
   assertAssignableRole(identity, data.role);
   assertAccountCredentials(data.username, data.password);
   const email = normalizeUserEmail(data.email);
@@ -466,7 +469,7 @@ export function setUserActive(
   userId: number,
   active: boolean
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "users.manage")) throw new Error("需要管理员权限");
   if (identity.kind === "user" && identity.userId === userId && !active) {
     throw new Error("不能禁用当前登录账号");
   }
@@ -518,27 +521,30 @@ function countActiveSuperAdmins() {
   return row.c;
 }
 
-function assertAssignableRole(identity: Identity, role: Role) {
-  if (role !== "user" && role !== "admin" && role !== "superadmin") {
-    throw new Error("角色无效");
-  }
-  if (role === "superadmin" && identity.role !== "superadmin") {
+function assertAssignableRole(identity: Identity, role: string) {
+  if (!permissionsOf(role)) throw new Error("角色无效");
+  if (role === "superadmin" && !hasPermission(identity, "users.appoint_superadmin")) {
     throw new Error("无权任命超级管理员");
   }
+  if (!canAssignRole(identity, role)) throw new Error("不能分配超出自己权限的角色");
 }
 
 function assertCanTouchUser(identity: Identity, user: UserRow) {
-  if (user.role === "superadmin" && identity.role !== "superadmin") {
-    throw new Error("无权修改超级管理员");
+  if (user.role === "superadmin") {
+    if (!hasPermission(identity, "users.appoint_superadmin")) {
+      throw new Error("无权修改超级管理员");
+    }
+    return;
   }
+  if (!canAssignRole(identity, user.role)) throw new Error("无权修改这个账号");
 }
 
 export async function updateUser(
   identity: Identity,
   userId: number,
-  data: { username?: string; role?: Role; password?: string; email?: string }
+  data: { username?: string; role?: string; password?: string; email?: string }
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "users.manage")) throw new Error("需要管理员权限");
   const user = getUserOrThrow(userId);
 
   const username =
@@ -605,7 +611,7 @@ export async function updateUser(
 }
 
 export function deleteUser(identity: Identity, userId: number) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "users.manage")) throw new Error("需要管理员权限");
   if (identity.kind === "user" && identity.userId === userId) {
     throw new Error("不能删除当前登录账号");
   }
@@ -658,6 +664,7 @@ export function createBug(
   options?: { deferWake?: boolean; testStepId?: number }
 ) {
   getProject(identity, data.projectId);
+  if (!hasPermission(identity, "bugs.report")) throw new Error("没有提报权限");
   if (options?.testStepId != null) {
     assertTestStepLink(identity, data.projectId, options.testStepId);
   }
@@ -967,7 +974,7 @@ function listBugOrderSql(sort?: string | null, dir?: string | null) {
 }
 
 export function deleteBug(identity: Identity, bugId: number) {
-  if (identity.role !== "superadmin") throw new Error("无权删除报障");
+  if (!hasPermission(identity, "bugs.delete")) throw new Error("无权删除报障");
   const bug = getBug(identity, bugId);
   const db = getDb();
   const paths = db.transaction(() => {
@@ -1014,7 +1021,12 @@ export function updateBugPriority(
 ) {
   const next = parsePriority(priority);
   const bug = getBug(identity, bugId);
-  if (!isProjectAdmin(identity, bug.project_id)) throw new Error("需要管理员权限");
+  if (
+    !isProjectAdmin(identity, bug.project_id) &&
+    !hasPermission(identity, "bugs.accept")
+  ) {
+    throw new Error("需要管理员权限");
+  }
   getDb()
     .prepare("UPDATE bugs SET priority = ?, updated_at = ? WHERE id = ?")
     .run(next, nowIso(), bug.id);
@@ -1061,6 +1073,21 @@ function lastRequestInfoFrom(bugId: number) {
   return row?.from_status ?? null;
 }
 
+function workflowGate(identity: Identity, projectId: number) {
+  const asAdmin = isProjectAdmin(identity, projectId);
+  const adminActions = new Set<TransitionAction>();
+  if (!asAdmin && canAccessProject(identity, projectId)) {
+    const grant = (permission: "bugs.accept" | "bugs.invalid" | "bugs.product", actions: TransitionAction[]) => {
+      if (!hasPermission(identity, permission)) return;
+      for (const action of actions) adminActions.add(action);
+    };
+    grant("bugs.accept", ["start_fix", "submit_fix", "request_info", "withdraw_fix"]);
+    grant("bugs.invalid", ["mark_invalid", "reopen_invalid"]);
+    grant("bugs.product", ["request_product", "decline_product", "accept_product"]);
+  }
+  return { asAdmin, adminActions };
+}
+
 export function transitionBug(
   identity: Identity,
   bugId: number,
@@ -1070,6 +1097,7 @@ export function transitionBug(
 ) {
   const bug = getBug(identity, bugId);
   const noteText = boundedNote(note);
+  const gate = workflowGate(identity, bug.project_id);
   const result = validateTransition({
     action,
     from: bug.status,
@@ -1077,7 +1105,8 @@ export function transitionBug(
     reporterType: bug.reporter_type,
     reporterId: bug.reporter_id,
     note: noteText,
-    asAdmin: isProjectAdmin(identity, bug.project_id),
+    asAdmin: gate.asAdmin,
+    adminActions: gate.adminActions,
     requestInfoFrom: action === "provide_info" ? lastRequestInfoFrom(bugId) : undefined,
   });
   if (!result.ok) throw new Error(result.error);
@@ -1182,6 +1211,9 @@ export function transitionBug(
 
 export function canAddSupplement(identity: Identity, bug: BugRow) {
   if (isProjectAdmin(identity, bug.project_id)) return true;
+  if (!hasPermission(identity, "bugs.report") && !hasPermission(identity, "bugs.verify")) {
+    return false;
+  }
   return (
     (bug.status === "pending" || bug.status === "needs_product") &&
     isReporter(identity, bug.reporter_type, bug.reporter_id)
@@ -1239,12 +1271,14 @@ export function addBugSupplement(
 }
 
 export function bugActions(identity: Identity, bug: BugRow) {
+  const gate = workflowGate(identity, bug.project_id);
   return allowedActions(
     identity,
     bug.status,
     bug.reporter_type,
     bug.reporter_id,
-    isProjectAdmin(identity, bug.project_id)
+    gate.asAdmin,
+    gate.adminActions
   );
 }
 
@@ -1474,7 +1508,7 @@ export function reporterAnalytics(
   identity: Identity,
   range: AnalyticsRange = "all"
 ): ReporterAnalytics {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (!requirePermission(identity, "admin.enter")) throw new Error("需要管理员权限");
   const since = analyticsSince(range);
   const grouped = getDb()
     .prepare(
@@ -1634,7 +1668,7 @@ export function reporterAnalytics(
 }
 
 export function listApiKeys(identity: Identity) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  requireAnyPermission(identity, ["keys.user", "keys.admin"]);
   return getDb()
     .prepare(
       `SELECT id, name, key_prefix, role, created_by_user_id, last_used_at, use_count, disabled_at, revoked_at, created_at
@@ -1646,7 +1680,9 @@ export function listApiKeys(identity: Identity) {
 function assertSuperAdminUser(identity: Identity, message: string) {
   if (identity.kind !== "user") throw new Error(message);
   const user = getUserById(identity.userId);
-  if (!user || user.role !== "superadmin") throw new Error(message);
+  if (!user || !hasPermission({ ...identity, role: user.role }, "keys.admin")) {
+    throw new Error(message);
+  }
 }
 
 function getApiKeyOrThrow(keyId: number) {
@@ -1681,17 +1717,17 @@ export function createApiKey(
   identity: Identity,
   data: { name: string; role: Role; projectIds?: number[] }
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (identity.kind !== "user") {
+    throw new Error("仅人类管理员可创建 API Key");
+  }
   if (!data.name.trim()) throw new Error("名称必填");
   if (data.role !== "user" && data.role !== "admin") {
     throw new Error("API Key 角色无效");
   }
   if (data.role === "admin") assertSuperAdminUser(identity, "只有超级管理员可以创建管理员级 Key");
+  else requireAnyPermission(identity, ["keys.user", "keys.admin"]);
   if (data.role === "user" && (!data.projectIds || data.projectIds.length === 0)) {
     throw new Error("用户级 Key 必须绑定至少一个项目");
-  }
-  if (identity.kind !== "user") {
-    throw new Error("仅人类管理员可创建 API Key");
   }
   const generated = generateApiKey();
   const t = nowIso();
@@ -1730,13 +1766,14 @@ export function updateApiKey(
   keyId: number,
   patch: ApiKeyUpdatePatch
 ) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
   if (identity.kind !== "user") {
     throw new Error("仅人类管理员可管理 API Key");
   }
   const existingRole = getApiKeyOrThrow(keyId).role;
   if (existingRole === "admin" || patch.role === "admin") {
     assertSuperAdminUser(identity, "只有超级管理员可以管理管理员级 Key");
+  } else {
+    requireAnyPermission(identity, ["keys.user", "keys.admin"]);
   }
   if (patch.role !== undefined && patch.role !== "user" && patch.role !== "admin") {
     throw new Error("API Key 角色无效");
@@ -1816,10 +1853,12 @@ export function updateApiKey(
 }
 
 export function deleteApiKey(identity: Identity, keyId: number) {
-  if (!requireAdmin(identity)) throw new Error("需要管理员权限");
+  if (identity.kind !== "user") throw new Error("仅人类管理员可管理 API Key");
   const row = getApiKeyOrThrow(keyId);
   if (row.role === "admin") {
     assertSuperAdminUser(identity, "只有超级管理员可以管理管理员级 Key");
+  } else {
+    requireAnyPermission(identity, ["keys.user", "keys.admin"]);
   }
   getDb().prepare("DELETE FROM api_keys WHERE id = ?").run(keyId);
 }
@@ -1887,7 +1926,9 @@ export function openBugCountsByProject(identity: Identity) {
 
   const ids = projects.map((project) => project.id);
   const placeholders = ids.map(() => "?").join(",");
-  const admins = isAdminRole(identity.role) ? new Set(ids) : projectAdminIds(identity, ids);
+  const admins = hasPermission(identity, "projects.all")
+    ? new Set(ids)
+    : projectAdminIds(identity, ids);
   const rows = getDb()
     .prepare(
       `SELECT project_id, status, COUNT(*) AS c

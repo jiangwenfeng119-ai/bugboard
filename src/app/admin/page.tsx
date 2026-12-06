@@ -15,6 +15,9 @@ import {
 import { getBehaviorSettings, listBehaviorOverviews } from "@/lib/behavior";
 import { dispatchRuntimeStatus, getDispatchSettings, listDispatchOverviews } from "@/lib/dispatch";
 import { requireAdminUser } from "@/lib/session-guard";
+import { assignableRoleChoices, listAccountRoles, roleDisplayName, roleNameMap } from "@/lib/account-roles";
+import { PERMISSIONS } from "@/lib/permission-catalog";
+import { canEnterAdmin, canGrantPermission, hasPermission } from "@/lib/permissions";
 import {
   listApiKeys,
   listProjects,
@@ -24,6 +27,7 @@ import {
 } from "@/lib/services";
 import { getDb } from "@/lib/db";
 import { UsersAdmin } from "./UsersAdmin";
+import { RolesAdmin } from "./RolesAdmin";
 import { ApiKeysAdmin } from "./ApiKeysAdmin";
 import { AnalyticsAdmin } from "./AnalyticsAdmin";
 import { AgentPromptsAdmin } from "./AgentPromptsAdmin";
@@ -42,6 +46,19 @@ const TABS = [
   { id: "asks", href: "/admin?tab=asks", label: "问答", icon: IconMessage },
 ] as const;
 
+type AdminTab = (typeof TABS)[number]["id"];
+
+function tabAllowed(identity: { kind: "user"; userId: number; role: string; username: string }, id: string) {
+  if (id === "analytics" || id === "prompts" || id === "asks") return hasPermission(identity, "admin.enter");
+  if (id === "users") {
+    return hasPermission(identity, "users.manage") || hasPermission(identity, "users.appoint_superadmin");
+  }
+  if (id === "keys") return hasPermission(identity, "keys.user") || hasPermission(identity, "keys.admin");
+  if (id === "wake") return hasPermission(identity, "dispatch.configure");
+  if (id === "behavior") return hasPermission(identity, "behavior.configure");
+  return false;
+}
+
 function localMcpScriptPath() {
   const script = path.join(process.cwd(), "mcp", "server.ts");
   const pkg = path.join(process.cwd(), "package.json");
@@ -51,11 +68,11 @@ function localMcpScriptPath() {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; range?: string; project?: string; compose?: string; run?: string; opt?: string }>;
+  searchParams: Promise<{ tab?: string; pane?: string; range?: string; project?: string; compose?: string; run?: string; opt?: string }>;
 }) {
   const identity = await requireAdminUser();
   const sp = await searchParams;
-  const tab =
+  const requested: AdminTab =
     sp.tab === "users" ||
     sp.tab === "keys" ||
     sp.tab === "prompts" ||
@@ -64,6 +81,9 @@ export default async function AdminPage({
     sp.tab === "asks"
       ? sp.tab
       : "analytics";
+  const visibleTabs = TABS.filter((item) => tabAllowed(identity, item.id));
+  const tab = tabAllowed(identity, requested) ? requested : visibleTabs[0]?.id ?? "analytics";
+  const peoplePane = tab === "users" && sp.pane === "roles" ? "roles" : "users";
   const projects = tab === "wake" || tab === "behavior" ? listProjects(identity) : [];
   const requestedProject = Number(sp.project);
   const wakeProject = projects.find((project) => project.id === requestedProject) ?? null;
@@ -72,7 +92,12 @@ export default async function AdminPage({
   const behaviorOverviews = tab === "behavior" ? listBehaviorOverviews(identity) : [];
 
   return (
-    <AppShell username={identity.username} role={identity.role}>
+    <AppShell
+      username={identity.username}
+      role={identity.role}
+      roleName={roleDisplayName(identity.role)}
+      canEnterAdmin={canEnterAdmin(identity)}
+    >
       <div className="bb-page-head">
         <div>
           <Link href="/projects" className="bb-crumb">
@@ -85,7 +110,7 @@ export default async function AdminPage({
       </div>
 
       <nav className="bb-tabs" aria-label="管理分区">
-        {TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
           return (
             <Link
@@ -105,12 +130,38 @@ export default async function AdminPage({
 
       {tab === "users" ? (
         <section className="bb-card bb-section-card">
-          <SectionTitle icon={<IconUsers size={16} />}>用户</SectionTitle>
-          <UsersAdmin
-            users={listUsers(identity)}
-            currentUserId={identity.userId}
-            actorRole={identity.role}
-          />
+          <nav className="bb-people-tabs" aria-label="用户与角色">
+            <Link
+              href="/admin?tab=users"
+              className="bb-people-tab"
+              aria-current={peoplePane === "users" ? "page" : undefined}
+            >
+              <IconUsers size={15} />
+              用户
+            </Link>
+            <Link
+              href="/admin?tab=users&pane=roles"
+              className="bb-people-tab"
+              aria-current={peoplePane === "roles" ? "page" : undefined}
+            >
+              <IconShield size={15} />
+              角色权限
+            </Link>
+          </nav>
+          {peoplePane === "roles" ? (
+            <RolesAdmin
+              roles={listAccountRoles()}
+              grantable={PERMISSIONS.filter((item) => canGrantPermission(identity, item.id)).map((item) => item.id)}
+            />
+          ) : (
+            <UsersAdmin
+              users={listUsers(identity)}
+              currentUserId={identity.userId}
+              roleChoices={assignableRoleChoices(identity)}
+              roleNames={roleNameMap()}
+              assignableIds={assignableRoleChoices(identity).map((role) => role.id)}
+            />
+          )}
         </section>
       ) : null}
 

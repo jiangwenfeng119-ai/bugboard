@@ -59,7 +59,7 @@ export const PRIORITY_HINT: Record<Priority, string> = {
 };
 
 export type Identity =
-  | { kind: "user"; userId: number; role: Role; username: string }
+  | { kind: "user"; userId: number; role: string; username: string }
   | {
       kind: "api_key";
       apiKeyId: number;
@@ -73,7 +73,7 @@ export type UserRow = {
   username: string;
   password_hash: string;
   email: string;
-  role: Role;
+  role: string;
   active: number;
   session_version: number;
   created_at: string;

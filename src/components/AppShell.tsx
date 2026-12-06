@@ -19,6 +19,8 @@ import {
 type Props = {
   username: string;
   role: string;
+  roleName?: string;
+  canEnterAdmin?: boolean;
   children: React.ReactNode;
   projectSwitcher?: React.ReactNode;
 };
@@ -26,6 +28,8 @@ type Props = {
 export function AppShell({
   username,
   role,
+  roleName,
+  canEnterAdmin,
   children,
   projectSwitcher,
 }: Props) {
@@ -36,7 +40,9 @@ export function AppShell({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const initial = username.slice(0, 1).toUpperCase();
-  const label = isAdminRole(role) ? `${username} · ${roleLabel(role)}` : username;
+  const shownRole = roleName || roleLabel(role);
+  const label = role === "user" ? username : `${username} · ${shownRole}`;
+  const showAdmin = canEnterAdmin ?? isAdminRole(role);
 
   useEffect(() => {
     setOpen(false);
@@ -76,7 +82,7 @@ export function AppShell({
         </Link>
         <div className="bb-top-switch">{projectSwitcher}</div>
         <nav className="bb-top-nav">
-          {isAdminRole(role) ? (
+          {showAdmin ? (
             <Link href="/admin" className="bb-btn bb-btn-ghost">
               <IconShield size={15} />
               管理后台

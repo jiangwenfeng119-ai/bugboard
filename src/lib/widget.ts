@@ -2,8 +2,9 @@ import { nanoid } from "nanoid";
 import { getDb, nowIso } from "./db";
 import { readBehavior } from "./behavior";
 import { createBug, getProject } from "./services";
-import type { Identity, Role } from "./types";
+import { hasPermission } from "./permissions";
 import { stageUpload } from "./staged";
+import type { Identity } from "./types";
 
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_TOKEN = 60;
@@ -39,15 +40,16 @@ export function assertWidgetRate(token: string, ip: string) {
   check.immediate();
 }
 
-function requireAdminUser(identity: Identity) {
-  if (identity.kind !== "user" || (identity.role !== "admin" && identity.role !== "superadmin")) {
+function requireWidgetOwner(identity: Identity) {
+  if (identity.kind !== "user") throw new Error("需要管理员权限");
+  if (!hasPermission(identity, "projects.all") || !hasPermission(identity, "bugs.report")) {
     throw new Error("需要管理员权限");
   }
   return identity;
 }
 
 export function ensureWidgetToken(identity: Identity, projectId: number) {
-  const admin = requireAdminUser(identity);
+  const admin = requireWidgetOwner(identity);
   const project = loadProject(identity, projectId);
   if (project.widget_token && project.widget_owner_user_id) {
     return { token: project.widget_token, ownerUserId: project.widget_owner_user_id };
@@ -62,7 +64,7 @@ export function ensureWidgetToken(identity: Identity, projectId: number) {
 }
 
 export function rotateWidgetToken(identity: Identity, projectId: number) {
-  const admin = requireAdminUser(identity);
+  const admin = requireWidgetOwner(identity);
   loadProject(identity, projectId);
   const token = nanoid(32);
   getDb()
@@ -107,10 +109,18 @@ export function createWidgetReport(
   const owner = getDb()
     .prepare("SELECT id, username, role, active FROM users WHERE id = ?")
     .get(project.widget_owner_user_id) as
-    | { id: number; username: string; role: Role; active: number }
+    | { id: number; username: string; role: string; active: number }
     | undefined;
   if (!owner || !owner.active) throw new Error("上报入口已失效");
-  if (owner.role !== "admin" && owner.role !== "superadmin") throw new Error("上报入口已失效");
+  const identity: Identity = {
+    kind: "user",
+    userId: owner.id,
+    role: owner.role,
+    username: owner.username,
+  };
+  if (!hasPermission(identity, "bugs.report") || !hasPermission(identity, "projects.all")) {
+    throw new Error("上报入口已失效");
+  }
 
   const note = (input.note || "").trim().slice(0, 4000);
   const pageUrl = (input.pageUrl || "").trim().slice(0, 500);
@@ -122,12 +132,6 @@ export function createWidgetReport(
   const behavior = readBehavior(project.id);
   const title = (input.title || note || "网页上报").trim().slice(0, 200) || "网页上报";
   const blocks = [note, pageUrl ? `页面：${pageUrl}` : "", viewport ? `视口：${viewport}` : "", userAgent ? `浏览器：${userAgent}` : ""].filter(Boolean);
-  const identity: Identity = {
-    kind: "user",
-    userId: owner.id,
-    role: owner.role,
-    username: owner.username,
-  };
   const attachmentIds = input.file
     ? [
         stageUpload(identity, project.id, {

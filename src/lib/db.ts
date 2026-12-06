@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT NOT NULL,
   email TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK(role IN ('user','admin','superadmin')),
+  role TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
   session_version INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
@@ -308,6 +308,52 @@ function migrateSchema(db: Database.Database) {
   ensureProjectChanges(db);
   ensureAsk(db);
   ensureSeeAlso(db);
+  ensureAccountRoles(db);
+}
+
+function ensureAccountRoles(db: Database.Database) {
+  const table = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    .get() as { sql: string } | undefined;
+  if (table && /CHECK\s*\(\s*role\s+IN/i.test(table.sql)) {
+    const rebuild = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE users_role_open (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          password_hash TEXT NOT NULL,
+          email TEXT NOT NULL DEFAULT '',
+          role TEXT NOT NULL,
+          active INTEGER NOT NULL DEFAULT 1,
+          session_version INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO users_role_open (
+          id, username, password_hash, email, role, active, session_version, created_at, updated_at
+        )
+        SELECT id, username, password_hash, email, role, active, session_version, created_at, updated_at
+        FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_role_open RENAME TO users;
+      `);
+    });
+    db.pragma("foreign_keys = OFF");
+    try {
+      rebuild();
+    } finally {
+      db.pragma("foreign_keys = ON");
+    }
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS account_roles (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      permissions TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
 }
 
 function ensureSeeAlso(db: Database.Database) {
@@ -737,7 +783,11 @@ function ensureSuperAdminRole(db: Database.Database) {
   const table = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
     .get() as { sql: string } | undefined;
-  if (table && !table.sql.includes("'superadmin'")) {
+  if (
+    table &&
+    /CHECK\s*\(\s*role\s+IN/i.test(table.sql) &&
+    !table.sql.includes("'superadmin'")
+  ) {
     const rebuild = db.transaction(() => {
       db.exec(`
         CREATE TABLE users_new (

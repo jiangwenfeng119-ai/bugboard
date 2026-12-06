@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
-import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
+import { roleDisplayName } from "@/lib/account-roles";
+import { canEnterAdmin, hasPermission } from "@/lib/permissions";
 import { requireUser } from "@/lib/session-guard";
 import { listProjectDocuments } from "@/lib/project-documents";
 import { projectHasLogo } from "@/lib/project-logo";
@@ -29,6 +30,8 @@ export default async function ProjectLayout({
     <AppShell
       username={identity.username}
       role={identity.role}
+      roleName={roleDisplayName(identity.role)}
+      canEnterAdmin={canEnterAdmin(identity)}
       projectSwitcher={
         <ProjectSwitcher
           currentId={project.id}
@@ -45,12 +48,12 @@ export default async function ProjectLayout({
         updatedAt={project.updated_at}
         profile={profileFromRow(project)}
         documents={listProjectDocuments(identity, project.id)}
-        isAdmin={isAdminRole(identity.role)}
-        canDelete={isSuperAdminRole(identity.role)}
+        isAdmin={hasPermission(identity, "handbook.edit")}
+        canDelete={hasPermission(identity, "projects.delete")}
       />
       <ProjectTabs
         projectId={project.id}
-        isAdmin={isAdminRole(identity.role)}
+        isAdmin={hasPermission(identity, "members.manage")}
       />
       {children}
       <Link href="/projects" className="bb-crumb bb-crumb-end">
