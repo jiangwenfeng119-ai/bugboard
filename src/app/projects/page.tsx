@@ -4,7 +4,8 @@ import { EmptyState } from "@/components/EmptyState";
 import { IconArrowRight, IconFolder, IconInbox, IconTicket } from "@/components/Icons";
 import { projectLogoSrc } from "@/lib/project-logo-shared";
 import { resolveProjectSort, sortProjects } from "@/lib/project-sort";
-import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
+import { hasPermission, canEnterAdmin } from "@/lib/permissions";
+import { roleDisplayName } from "@/lib/account-roles";
 import { requireUser } from "@/lib/session-guard";
 import {
   bugTotalsByProject,
@@ -14,7 +15,7 @@ import {
   openBugCountsByProject,
   type ProjectAttentionCounts,
 } from "@/lib/services";
-import type { Role } from "@/lib/types";
+import { parseInboxOpenProject } from "@/lib/bug-return";
 import { CreateProjectForm } from "./CreateProjectForm";
 import { DeleteProjectButton } from "./DeleteProjectButton";
 import { InboxSection } from "./InboxSection";
@@ -25,9 +26,12 @@ export const dynamic = "force-dynamic";
 function attentionChips(
   projectId: number,
   counts: ProjectAttentionCounts,
-  viewer: { role: Role; userId: number }
+  viewer: { role: string; userId: number }
 ) {
-  const admin = isAdminRole(viewer.role);
+  const admin = hasPermission(
+    { kind: "user", userId: viewer.userId, role: viewer.role, username: "" },
+    "projects.all"
+  );
   const confirm = {
     key: "awaiting",
     count: counts.awaitingConfirm,
@@ -74,20 +78,26 @@ function attentionChips(
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sort?: string }>;
+  searchParams: Promise<{ sort?: string; inbox?: string }>;
 }) {
   const identity = await requireUser();
   const sp = await searchParams;
   const sort = resolveProjectSort(sp.sort);
+  const inboxOpenProjectId = parseInboxOpenProject(sp.inbox);
   const projects = sortProjects(listProjects(identity), sort, bugTotalsByProject(identity));
   const inbox = listInbox(identity);
   const mine = listMyOpenBugs(identity);
   const openCounts = openBugCountsByProject(identity);
-  const canManage = isAdminRole(identity.role);
-  const canDelete = isSuperAdminRole(identity.role);
+  const canManage = hasPermission(identity, "projects.create");
+  const canDelete = hasPermission(identity, "projects.delete");
 
   return (
-    <AppShell username={identity.username} role={identity.role}>
+    <AppShell
+      username={identity.username}
+      role={identity.role}
+      roleName={roleDisplayName(identity.role)}
+      canEnterAdmin={canEnterAdmin(identity)}
+    >
       <div className="bb-page-head">
         <div>
           <h1 className="bb-title-with-icon">
@@ -106,7 +116,11 @@ export default async function ProjectsPage({
         </div>
       </div>
 
-      <InboxSection inbox={inbox} icon={<IconInbox size={16} />} />
+      <InboxSection
+        inbox={inbox}
+        icon={<IconInbox size={16} />}
+        openProjectId={inboxOpenProjectId}
+      />
       <InboxSection
         inbox={mine}
         title="我提交的"

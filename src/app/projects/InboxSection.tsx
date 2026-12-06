@@ -14,6 +14,7 @@ export function InboxSection({
   empty = "现在没有需要你处理的报障",
   hideWhenEmpty = false,
   returnSource = "inbox",
+  openProjectId = null,
 }: {
   inbox: Inbox;
   title?: string;
@@ -23,6 +24,8 @@ export function InboxSection({
   hideWhenEmpty?: boolean;
   /** 待我处理带回清单；我提交的不传。 */
   returnSource?: BugReturnSource | null;
+  /** Keep this project group expanded after returning from a bug. */
+  openProjectId?: number | null;
 }) {
   if (inbox.total === 0) {
     if (hideWhenEmpty) return null;
@@ -47,7 +50,11 @@ export function InboxSection({
         <span className="bb-inbox-total">{inbox.total}</span>
       </div>
       {inbox.groups.map((group) => (
-        <details key={group.projectId} className="bb-inbox-group">
+        <details
+          key={`${group.projectId}:${openProjectId === group.projectId ? "open" : "idle"}`}
+          className="bb-inbox-group"
+          defaultOpen={openProjectId === group.projectId}
+        >
           <summary className="bb-inbox-summary">
             <span className="bb-inbox-chevron" aria-hidden />
             <span className="bb-inbox-project">{group.projectName}</span>
@@ -58,7 +65,10 @@ export function InboxSection({
           <ul className="bb-inbox-list">
             {group.items.map((item) => (
               <li key={item.id}>
-                <Link href={bugDetailHref(item.id, returnSource)} className="bb-inbox-row">
+                <Link
+                  href={bugDetailHref(item.id, returnSource, group.projectId)}
+                  className="bb-inbox-row"
+                >
                   <PriorityMark priority={item.priority} />
                   <span className="bb-inbox-id">{item.publicId}</span>
                   <span className="bb-inbox-title">{item.title}</span>
