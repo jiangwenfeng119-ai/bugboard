@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { isAdminRole, roleLabel } from "@/lib/roles";
+import { ActionBell } from "./ActionBell";
 import { BackToTop } from "./BackToTop";
 import { BrandMark } from "./BrandMark";
 import {
@@ -133,6 +134,7 @@ export function AppShell({
               </div>
             ) : null}
           </div>
+          <ActionBell />
         </nav>
       </header>
       <main className="bb-main">{children}</main>

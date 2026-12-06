@@ -120,6 +120,9 @@ describe("ledger follow-up", () => {
     const inbox = services.listInbox(pmId);
     expect(inbox.groups[0]?.items.map((item) => item.title)).toEqual(["要一个新按钮"]);
     expect(inbox.groups[0]?.items[0]?.hint).toBe("等你看过");
+    const actionInbox = services.listActionInbox(pmId);
+    expect(actionInbox.total).toBe(1);
+    expect(actionInbox.groups[0]?.items[0]?.hint).toBe("等你看过");
     expect(services.listInbox(otherId).total).toBe(0);
     expect(services.bugActions(pmId, services.getBug(pmId, bug.id))).not.toContain(
       "accept_product"

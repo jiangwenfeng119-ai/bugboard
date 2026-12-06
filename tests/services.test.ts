@@ -1892,6 +1892,24 @@ describe("services integration", () => {
     );
     expect(adminInbox.total).toBe(12);
 
+    const actionInbox = services.listActionInbox(adminId);
+    expect(actionInbox.total).toBe(11);
+    expect(
+      actionInbox.groups.some((group) =>
+        group.items.some((item) => item.title === "还没发布")
+      )
+    ).toBe(false);
+    expect(
+      actionInbox.groups
+        .flatMap((group) => group.counts)
+        .some((count) => count.kind === "ready_to_release")
+    ).toBe(false);
+    expect(
+      actionInbox.groups.some((group) =>
+        group.items.some((item) => item.title === "我接了一半")
+      )
+    ).toBe(true);
+
     const stats = services.reporterAnalytics(adminId, "all");
     const qaRow = stats.reporters.find((row) => row.reporterId === qa.id);
     expect(qaRow).toMatchObject({

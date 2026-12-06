@@ -2130,14 +2130,15 @@ function loadInboxRows(identity: Identity, projects: ProjectRow[]): InboxRow[] {
   return rows;
 }
 
-export function listInbox(identity: Identity): Inbox {
+function buildInbox(identity: Identity, excludeStatuses: readonly InboxKind[] = []): Inbox {
   const projects = listProjects(identity);
   if (projects.length === 0) return { total: 0, groups: [] };
 
+  const excluded = new Set(excludeStatuses);
   const ids = projects.map((project) => project.id);
   const behaviors = readBehaviors(ids);
   const adminIds = new Set(projectAdminIds(identity, ids));
-  const rows = loadInboxRows(identity, projects);
+  const rows = loadInboxRows(identity, projects).filter((row) => !excluded.has(row.status));
 
   const byProject = new Map<number, InboxRow[]>();
   for (const row of rows) {
@@ -2160,6 +2161,7 @@ export function listInbox(identity: Identity): Inbox {
       return b.id - a.id;
     });
     const counts = INBOX_KIND_ORDER.flatMap((kind) => {
+      if (excluded.has(kind)) return [];
       const count = list.filter((row) => row.status === kind).length;
       return count > 0 ? [{ kind, label: INBOX_KIND_LABEL[kind], count }] : [];
     });
@@ -2190,6 +2192,15 @@ export function listInbox(identity: Identity): Inbox {
   }
 
   return { total, groups };
+}
+
+export function listInbox(identity: Identity): Inbox {
+  return buildInbox(identity);
+}
+
+/** Top-bar bell: same as 待我处理, but never includes 待发布 (release agent handles those). */
+export function listActionInbox(identity: Identity): Inbox {
+  return buildInbox(identity, ["ready_to_release"]);
 }
 
 const MY_OPEN_ORDER = ["pending", "fixing", "needs_product", "ready_to_release"] as const;
