@@ -12,7 +12,8 @@ describe("work board grouping", () => {
       { id: 6, status: "needs_info" },
     ];
     const lanes = splitWorkBugs(bugs);
-    expect(lanes.fix.map((bug) => bug.id)).toEqual([1, 3, 6]);
+    expect(lanes.fix.map((bug) => bug.id)).toEqual([1, 6]);
+    expect(lanes.confirm.map((bug) => bug.id)).toEqual([3]);
     expect(lanes.product.map((bug) => bug.id)).toEqual([2]);
   });
 

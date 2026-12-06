@@ -2806,8 +2806,9 @@ ol.bb-prompt-history {
 
 .bb-work-head,
 .bb-work-row:has(.bb-work-reporter) {
-  grid-template-columns: 11rem minmax(0, 1fr) 6.75rem 5.75rem 7.25rem;
+  grid-template-columns: 9.25rem minmax(0, 1fr) 6rem 5.5rem max-content;
   grid-template-areas: "id copy who when badge";
+  column-gap: 0.75rem;
 }
 
 .bb-work-head {
@@ -2954,7 +2955,7 @@ a.bb-work-row:focus-visible {
   line-height: 1.4;
 }
 
-@container work-lane (max-width: 38rem) {
+@container work-lane (max-width: 44rem) {
   .bb-work-row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -4445,11 +4446,11 @@ button.bb-pill-toggle:focus-visible {
 .bb-bug-table {
   display: block;
   width: 100%;
-  min-width: 80rem;
+  min-width: 71rem;
 }
 
 .bb-bug-table.has-remove {
-  min-width: 82.5rem;
+  min-width: 74rem;
 }
 
 .bb-bug-table colgroup {
@@ -4464,7 +4465,6 @@ button.bb-pill-toggle:focus-visible {
 .bb-bug-table tr {
   display: grid;
   grid-template-columns:
-    3.4rem
     11rem
     5.25rem
     minmax(12rem, 1fr)
@@ -4481,7 +4481,6 @@ button.bb-pill-toggle:focus-visible {
 
 .bb-bug-table.has-remove tr {
   grid-template-columns:
-    3.4rem
     11rem
     5.25rem
     minmax(12rem, 1fr)
@@ -4543,8 +4542,8 @@ button.bb-pill-toggle:focus-visible {
 
   .bb-bug-table th:nth-child(1),
   .bb-bug-table td:nth-child(1),
-  .bb-bug-table th:nth-child(2),
-  .bb-bug-table td:nth-child(2),
+  .bb-bug-table th:nth-child(5),
+  .bb-bug-table td:nth-child(5),
   .bb-bug-table th:nth-child(6),
   .bb-bug-table td:nth-child(6),
   .bb-bug-table th:nth-child(7),
@@ -4552,9 +4551,7 @@ button.bb-pill-toggle:focus-visible {
   .bb-bug-table th:nth-child(8),
   .bb-bug-table td:nth-child(8),
   .bb-bug-table th:nth-child(9),
-  .bb-bug-table td:nth-child(9),
-  .bb-bug-table th:nth-child(10),
-  .bb-bug-table td:nth-child(10) {
+  .bb-bug-table td:nth-child(9) {
     display: none;
   }
 }

@@ -113,7 +113,13 @@ describe("bug page actions", () => {
         { to_status: "ready_to_release", note: "## 请这样重测\n1. 打开日志" },
         { to_status: "awaiting_confirm", note: "发布后待确认" },
       ])
-    ).toBe("## 请这样重测\n1. 打开日志");
+    ).toBe("1. 打开日志");
+    expect(
+      retestNoteFromEvents([
+        { to_status: "ready_to_release", note: "## 请这样重测\n1. 打开日志" },
+        { to_status: "awaiting_confirm", note: "已随发布进入待确认" },
+      ])
+    ).toBe("1. 打开日志");
     expect(retestNoteFromEvents([{ to_status: "pending", note: "创建报障" }])).toBe("");
   });
 

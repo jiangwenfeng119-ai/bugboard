@@ -27,7 +27,12 @@ export function InboxSection({
   if (inbox.total === 0) {
     if (hideWhenEmpty) return null;
     return (
-      <section className="bb-inbox" aria-label={title}>
+      <section className="bb-inbox" aria-labelledby={headingId}>
+        <div className="bb-inbox-head">
+          <SectionTitle id={headingId} icon={icon}>
+            {title}
+          </SectionTitle>
+        </div>
         <p className="bb-inbox-empty">{empty}</p>
       </section>
     );

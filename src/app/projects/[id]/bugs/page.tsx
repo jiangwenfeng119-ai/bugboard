@@ -16,9 +16,8 @@ import { HoverTip } from "@/components/HoverTip";
 
 export const dynamic = "force-dynamic";
 
-const COLUMNS: { key: BugSortKey | null; label: string }[] = [
-  { key: null, label: "编号" },
-  { key: "id", label: "ID" },
+const COLUMNS: { key: BugSortKey; label: string }[] = [
+  { key: "id", label: "编号" },
   { key: "priority", label: "优先级" },
   { key: "title", label: "标题" },
   { key: "status", label: "状态" },
@@ -166,7 +165,6 @@ export default async function BugsPage({
         <div className="bb-card bb-table-wrap">
           <table className={`bb-table bb-bug-table${canDelete ? " has-remove" : ""}`}>
             <colgroup>
-              <col className="bb-col-num" />
               <col className="bb-col-id" />
               <col className="bb-col-pri" />
               <col />
@@ -181,13 +179,6 @@ export default async function BugsPage({
             <thead>
               <tr>
                 {COLUMNS.map((col) => {
-                  if (!col.key) {
-                    return (
-                      <th key={col.label}>
-                        <span className="bb-th-label">{col.label}</span>
-                      </th>
-                    );
-                  }
                   const active = order?.sort === col.key;
                   const nextDir =
                     active && order
@@ -227,14 +218,13 @@ export default async function BugsPage({
               </tr>
             </thead>
             <tbody>
-              {bugs.map((b, index) => {
+              {bugs.map((b) => {
                 const createdFull = formatDateTime(b.created_at);
                 const createdShort = formatDateTimeShort(b.created_at);
                 const updatedFull = formatDateTime(b.updated_at);
                 const updatedShort = formatDateTimeShort(b.updated_at);
                 return (
                   <tr key={b.id}>
-                    <td className="bb-num">{index + 1}</td>
                     <td className="bb-nowrap">
                       <HoverTip text={b.public_id}>
                         <Link href={bugHref(b.id, listQuery)} className="bb-bug-id">

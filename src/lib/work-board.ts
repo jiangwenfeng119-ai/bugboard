@@ -9,12 +9,12 @@ const FIX_STATUSES = new Set<BugStatus>([
   "fixing",
   "needs_info",
   "ready_to_release",
-  "awaiting_confirm",
 ]);
 
 export function splitWorkBugs<T extends { status: string }>(bugs: T[]) {
   return {
     fix: bugs.filter((bug) => FIX_STATUSES.has(bug.status as BugStatus)),
+    confirm: bugs.filter((bug) => bug.status === "awaiting_confirm"),
     product: bugs.filter((bug) => bug.status === "needs_product"),
   };
 }
@@ -81,6 +81,7 @@ export function loadProjectWork(identity: Identity, projectId: number) {
     .all(projectId, since) as WorkAsk[];
   return {
     fix: lanes.fix,
+    confirm: lanes.confirm,
     product: lanes.product,
     exists: asks,
     declined: latestDeclines(getHandbook(projectId).decisions).slice(0, 12),

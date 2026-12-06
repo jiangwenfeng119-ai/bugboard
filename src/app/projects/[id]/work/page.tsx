@@ -1,6 +1,6 @@
 import { Children, type ReactNode } from "react";
 import Link from "next/link";
-import { IconBan, IconCheck, IconMessage, IconWrench } from "@/components/Icons";
+import { IconBan, IconCheck, IconClock, IconMessage, IconWrench } from "@/components/Icons";
 import { HoverTip } from "@/components/HoverTip";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getProject } from "@/lib/services";
@@ -28,7 +28,7 @@ export default async function ProjectWorkPage({
     <div className="bb-work">
       <div className="bb-bugs-toolbar bb-work-toolbar">
         <p className="bb-muted bb-prompt-lead">
-          打开项目先看这四栏。可在本页右上角新建报障；要筛选或看全部单，去「报障」。
+          左栏是该修和待确认，右栏是产品决定和最近的判断。可在本页右上角新建报障；要筛选或看全部单，去「报障」。
         </p>
         <div className="bb-bugs-actions">
           <NewBugPanel
@@ -39,9 +39,14 @@ export default async function ProjectWorkPage({
         </div>
       </div>
       <div className="bb-work-board">
-        <div className="bb-card bb-work-sheet">
+        <div className="bb-card bb-work-sheet bb-work-rail">
           <Lane id="work-fix" title="该修" icon={<IconWrench size={16} />} empty="现在没有要修的报障。" bugColumns>
             {work.fix.map((bug) => (
+              <BugRow key={bug.id} bug={bug} />
+            ))}
+          </Lane>
+          <Lane id="work-confirm" title="待确认" icon={<IconClock size={16} />} empty="现在没有等确认的报障。" bugColumns>
+            {work.confirm.map((bug) => (
               <BugRow key={bug.id} bug={bug} />
             ))}
           </Lane>
@@ -141,7 +146,12 @@ function BugRow({ bug }: { bug: WorkBug }) {
 }
 
 function AskRow({ ask }: { ask: WorkAsk }) {
-  const answer = ask.answer.trim().replace(/\s+/g, " ").slice(0, 120);
+  const answer = ask.answer
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\*\*|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
   return (
     <li className="bb-work-note">
       <p className="bb-work-title">{ask.question}</p>

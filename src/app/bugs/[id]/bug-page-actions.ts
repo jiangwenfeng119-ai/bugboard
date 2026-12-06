@@ -149,12 +149,25 @@ export function acceptProductNoteHint() {
   return "可填可不填。确认后才会叫醒处理 Agent；填写内容会一并给到它当作提示。";
 }
 
-const STOCK_RETEST_NOTES = new Set(["发布后待确认", "提交修复说明"]);
+const STOCK_RETEST_NOTES = new Set([
+  "发布后待确认",
+  "已随发布进入待确认",
+  "提交修复说明",
+]);
 
 function meaningfulNote(note?: string | null) {
   const text = note?.trim() ?? "";
   if (!text || STOCK_RETEST_NOTES.has(text)) return "";
   return text;
+}
+
+function retestSteps(note: string) {
+  const match = /^##\s*请这样重测\s*$/m.exec(note);
+  if (!match) return note;
+  const rest = note.slice(match.index + match[0].length).replace(/^\n+/, "");
+  const next = rest.search(/^##\s+/m);
+  const body = (next === -1 ? rest : rest.slice(0, next)).trim();
+  return body || note;
 }
 
 export function retestNoteFromEvents(
@@ -167,7 +180,7 @@ export function retestNoteFromEvents(
   const submitted = [...events]
     .reverse()
     .find((event) => event.to_status === "ready_to_release" && meaningfulNote(event.note));
-  return submitted ? meaningfulNote(submitted.note) : "";
+  return submitted ? retestSteps(meaningfulNote(submitted.note)) : "";
 }
 
 export function nextStepIdleCopy(status: BugStatus) {
