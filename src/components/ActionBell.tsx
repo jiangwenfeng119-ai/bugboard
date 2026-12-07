@@ -6,6 +6,9 @@ import { usePathname } from "next/navigation";
 import { PriorityMark } from "@/components/PriorityMark";
 import { StatusBadge } from "@/components/StatusBadge";
 import { IconBell } from "@/components/Icons";
+import {
+  ACTION_INBOX_REFRESH_EVENT,
+} from "@/lib/action-inbox-refresh";
 import { bugDetailHref } from "@/lib/bug-return";
 import type { Inbox, InboxItem } from "@/lib/services";
 
@@ -44,6 +47,23 @@ export function ActionBell() {
   }, [load, pathname]);
 
   useEffect(() => {
+    function onRefresh() {
+      void load();
+    }
+    function onVisible() {
+      if (document.visibilityState === "visible") void load();
+    }
+    window.addEventListener(ACTION_INBOX_REFRESH_EVENT, onRefresh);
+    window.addEventListener("focus", onRefresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener(ACTION_INBOX_REFRESH_EVENT, onRefresh);
+      window.removeEventListener("focus", onRefresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [load]);
+
+  useEffect(() => {
     setOpen(false);
   }, [pathname]);
 
@@ -65,6 +85,14 @@ export function ActionBell() {
     };
   }, [open]);
 
+  function toggleOpen() {
+    setOpen((value) => {
+      const next = !value;
+      if (next) void load();
+      return next;
+    });
+  }
+
   const total = inbox?.total ?? 0;
   const items = inbox ? flattenInbox(inbox) : [];
   const badge = total > 99 ? "99+" : total > 0 ? String(total) : null;
@@ -82,7 +110,7 @@ export function ActionBell() {
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={menuId}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggleOpen}
       >
         <IconBell size={16} />
         {badge ? <span className="bb-action-bell-badge">{badge}</span> : null}

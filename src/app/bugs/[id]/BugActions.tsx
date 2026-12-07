@@ -14,6 +14,7 @@ import {
   ACTION_LABEL,
   type TransitionAction,
 } from "@/lib/action-label";
+import { notifyActionInboxChanged } from "@/lib/action-inbox-refresh";
 import {
   acceptProductNoteHint,
   bugPageActions,
@@ -127,6 +128,9 @@ export function BugActions({
   }
 
   function afterActionSuccess(action: ActiveAction) {
+    if (action !== "add_supplement") {
+      notifyActionInboxChanged();
+    }
     if (returnTo && returnsToListAfterAction(action)) {
       router.push(returnTo);
       return;
