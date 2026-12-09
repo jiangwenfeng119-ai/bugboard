@@ -14,6 +14,7 @@ import {
   emptyAskView,
   normalizeQuestion,
   shouldReuseAskCache,
+  explainAskFailure,
   wakeFailureText,
   storedAskJudgment,
   type AskJudgment,
@@ -468,7 +469,7 @@ export async function startAsk(
       saveView(row.id, {
         ...emptyAskView(),
         status: "failed",
-        error: wakeFailureText(text).slice(0, 300) || OFFLINE,
+        error: explainAskFailure(wakeFailureText(text) || OFFLINE).slice(0, 300),
       });
     }
   } catch {

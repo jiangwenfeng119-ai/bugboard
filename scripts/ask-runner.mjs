@@ -15,7 +15,9 @@ import {
   collectAskHits,
   documentsFromPrompt,
   draftAskAnswer,
+  explainAskFailure,
   fallbackAskAnswer,
+  isTransientAskFailure,
   rejectPromptEcho,
   withFilingAdvice,
   featureMapFromPrompt,
@@ -376,16 +378,31 @@ function readAgent(child, onLine, timeoutMs = 4 * 60 * 1000) {
   });
 }
 
-async function postCallback(config, payload, event, post) {
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function postCallback(config, payload, event, post, attempts = 3) {
   const secret = config.callbackSecret || config.secrets?.[0];
   if (!secret) throw new Error("没有签名密钥");
   const body = JSON.stringify({ runId: payload.runId, ...event });
-  const result = await post(payload.callbackUrl, body, sign(secret, body));
-  if (result && Number(result.status) >= 400) {
-    const message = result.json?.error || `回调失败 HTTP ${result.status}`;
-    throw new Error(String(message).slice(0, 300));
+  const signature = sign(secret, body);
+  let lastError = null;
+  for (let tryNo = 1; tryNo <= attempts; tryNo += 1) {
+    try {
+      const result = await post(payload.callbackUrl, body, signature);
+      if (result && Number(result.status) >= 400) {
+        const message = result.json?.error || `回调失败 HTTP ${result.status}`;
+        throw new Error(String(message).slice(0, 300));
+      }
+      return result;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error || "回调失败"));
+      if (!isTransientAskFailure(lastError.message) || tryNo >= attempts) break;
+      await sleep(200 * tryNo);
+    }
   }
-  return result;
+  throw lastError || new Error("回调失败");
 }
 
 export function syncConfiguredMirrors(config, projects, git = gitSync) {
@@ -459,11 +476,14 @@ export async function executeAsk(config, payload, deps = {}) {
     await send({ kind: "failed", text: "项目缩写无效" }).catch(() => {});
     return { error: "项目缩写无效" };
   }
+  let synced = null;
+  let tableAnswer = "";
+  let question = "";
+  let mode = "";
   try {
     const askRoot = assertAskRoot(config.askRoot);
     const dir = path.join(askRoot, code);
     await send({ kind: "status", text: "正在从远端同步代码" });
-    let synced;
     try {
       synced = syncAskMirror(
         {
@@ -485,7 +505,7 @@ export async function executeAsk(config, payload, deps = {}) {
     if (probe?.json?.skip) return { skipped: true, sha: synced.sha };
     let prompt = String(payload.prompt || "");
     if (!prompt.trim()) throw new Error("缺少问题");
-    const question = questionFromPrompt(prompt);
+    question = questionFromPrompt(prompt);
     const graphPath = path.join(graphOutDir(askRoot, code), "graph.json");
     let queried = { text: "", files: [] };
     try {
@@ -495,7 +515,7 @@ export async function executeAsk(config, payload, deps = {}) {
     }
     scheduleGraphRefresh(config, payload.project || { code }, synced.sha);
     const hits = collectAskHits(dir, askSearchTerms(question), git);
-    const tableAnswer = draftAskAnswer({
+    tableAnswer = draftAskAnswer({
       question,
       documents: documentsFromPrompt(prompt),
       featureMap: featureMapFromPrompt(prompt),
@@ -504,7 +524,7 @@ export async function executeAsk(config, payload, deps = {}) {
       excerpts: [interfaceLines(dir), manualExcerpts(dir, hits)].filter(Boolean).join("\n"),
     });
     const images = Array.isArray(payload.images) ? payload.images : [];
-    const mode = isFeatureMapPrompt(prompt)
+    mode = isFeatureMapPrompt(prompt)
       ? "map"
       : chooseAskPath({ question, imageCount: images.length, tableAnswer });
     if (mode === "table") {
@@ -602,7 +622,7 @@ export async function executeAsk(config, payload, deps = {}) {
       return { sha: synced.sha, fallback: true };
     }
     if (finished.aborted) {
-      await send({ kind: "failed", text: "回答超时", mirrorSha: synced.sha });
+      await send({ kind: "failed", text: explainAskFailure("回答超时"), mirrorSha: synced.sha });
       return { reverted: false };
     }
     const after = inspectAskMirror(dir, git);
@@ -616,14 +636,25 @@ export async function executeAsk(config, payload, deps = {}) {
       await send({ kind: "reverted", text: "这次没有回答。代码没有被改动。", mirrorSha: synced.sha });
       return { reverted: true };
     }
-    answer = rejectPromptEcho(answer).trim() || fallbackAskAnswer(tableAnswer);
+    answer = rejectPromptEcho(answer).trim();
+    if (isTransientAskFailure(answer) || isTransientAskFailure(finished.stderr)) answer = "";
+    answer = answer || fallbackAskAnswer(tableAnswer);
     if (!answer.trim()) throw new Error(finished.stderr.trim().slice(0, 300) || "没有得到回答");
     answer = withFilingAdvice(question, answer);
     await send({ kind: "done", text: answer, sessionId, mirrorSha: synced.sha });
     return { sha: synced.sha, sessionId };
   } catch (error) {
     const message = error instanceof Error ? error.message : "没有得到回答";
-    await send({ kind: "failed", text: message.slice(0, 300) }).catch(() => {});
+    if (tableAnswer && (mode === "deep" || mode === "map") && isTransientAskFailure(message)) {
+      try {
+        const text = withFilingAdvice(question, fallbackAskAnswer(tableAnswer));
+        await send({ kind: "done", text, sessionId: "", mirrorSha: synced?.sha || "" });
+        return { sha: synced?.sha || "", fallback: true };
+      } catch {
+        // 回退也发不出时，再按失败处理
+      }
+    }
+    await send({ kind: "failed", text: explainAskFailure(message).slice(0, 300) }).catch(() => {});
     return { error: message };
   }
 }

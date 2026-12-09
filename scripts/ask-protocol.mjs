@@ -658,6 +658,25 @@ export function fallbackAskAnswer(tableAnswer) {
   return `${base}\n${note}`;
 }
 
+/** 瞬时网络/模型不可用：应重试回调或回退快查，而不是把原文甩给提问人。 */
+export function isTransientAskFailure(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return false;
+  if (raw === "fetch failed" || raw === "回答超时") return true;
+  if (/\[unavailable\].*(ETIMEDOUT|timeout)/i.test(raw)) return true;
+  if (/^Error:\s*\[unavailable\]/i.test(raw)) return true;
+  return /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|Headers Timeout|TimeoutError|UND_ERR_|network/i.test(raw);
+}
+
+export function explainAskFailure(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return "这次没有得到回答，可以先写报障，或稍后再问一次。";
+  if (isTransientAskFailure(raw)) {
+    return "代码机或模型暂时连不上，请稍后再问一次；也可以先直接写报障。";
+  }
+  return raw;
+}
+
 export function phraseLabels(source) {
   const lines = [];
   const seen = new Set();
@@ -1253,6 +1272,15 @@ export function askEnv(base) {
   for (const key of Object.keys(env)) {
     if (key.startsWith("BUGBOARD_") || key === "WAKE_SECRET") delete env[key];
   }
+  const home = String(env.HOME || "").trim();
+  const parts = String(env.PATH || "")
+    .split(":")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const extra of [`${home}/.local/bin`, "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean)) {
+    if (extra && !parts.includes(extra)) parts.unshift(extra);
+  }
+  env.PATH = parts.join(":");
   return env;
 }
 

@@ -4,6 +4,7 @@ import {
   answerPieces,
   askFillLabel,
   judgmentLabel,
+  explainAskFailure,
   wakeFailureText,
   applyAskCallback,
   buildAskPrompt,
@@ -288,6 +289,14 @@ describe("ask core", () => {
       })
     ).toBe("http://127.0.0.1:3080/api/ask/callback");
     expect(wakeFailureText('{"error":"回调地址无效"}')).toBe("回调地址无效");
+    expect(explainAskFailure("fetch failed")).toMatch(/稍后再问一次/);
+    const failed = applyAskCallback(emptyAskView(), {
+      seq: 1,
+      kind: "failed",
+      text: "Error: [unavailable] read ETIMEDOUT",
+    });
+    expect(failed.error).toMatch(/代码机或模型暂时连不上/);
+    expect(failed.error).not.toMatch(/ETIMEDOUT/);
   });
 
   it("turns a source path into a link on the project branch", () => {

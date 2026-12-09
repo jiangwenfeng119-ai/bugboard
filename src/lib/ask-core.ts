@@ -20,6 +20,25 @@ export function wakeFailureText(body: string) {
   return raw;
 }
 
+/** 瞬时网络/模型不可用：界面不要直接显示 fetch failed / ETIMEDOUT。 */
+export function isTransientAskFailure(text: string) {
+  const raw = String(text || "").trim();
+  if (!raw) return false;
+  if (raw === "fetch failed" || raw === "回答超时") return true;
+  if (/\[unavailable\].*(ETIMEDOUT|timeout)/i.test(raw)) return true;
+  if (/^Error:\s*\[unavailable\]/i.test(raw)) return true;
+  return /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|Headers Timeout|TimeoutError|UND_ERR_|network/i.test(raw);
+}
+
+export function explainAskFailure(text: string) {
+  const raw = String(text || "").trim();
+  if (!raw) return "这次没有得到回答，可以先写报障，或稍后再问一次。";
+  if (isTransientAskFailure(raw)) {
+    return "代码机或模型暂时连不上，请稍后再问一次；也可以先直接写报障。";
+  }
+  return raw;
+}
+
 export const ASK_QUESTION_MAX = 2000;
 export const ASK_ANSWER_MAX = 100_000;
 export const ASK_IMAGE_MAX_BYTES = 1_500_000;
@@ -410,7 +429,7 @@ export function applyAskCallback(current: AskView, event: AskCallbackEvent): Ask
     mirrorSha,
     status: "failed",
     statusLine: "",
-    error: String(event.text || "没有得到回答").slice(0, 300),
+    error: explainAskFailure(event.text || "没有得到回答").slice(0, 300),
   };
 }
 

@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   appendDeepBrief,
   asksCapability,
+  askEnv,
   askGitSteps,
   askSearchTerms,
   buildAskArgv,
   chooseAskPath,
+  explainAskFailure,
   fallbackAskAnswer,
+  isTransientAskFailure,
   callbackAllowed,
   draftAskAnswer,
   featureMapFromPrompt,
@@ -77,6 +80,19 @@ describe("ask protocol", () => {
     expect(args).not.toContain("--approve-mcps");
     expect(args[args.indexOf("--resume") + 1]).toBe("sess_1");
     expect(args.at(-1)).toBe("只回答");
+  });
+
+  it("turns fetch failures into a short retry hint and keeps agent PATH usable", () => {
+    expect(isTransientAskFailure("fetch failed")).toBe(true);
+    expect(isTransientAskFailure("Error: [unavailable] read ETIMEDOUT")).toBe(true);
+    expect(explainAskFailure("fetch failed")).toMatch(/稍后再问一次/);
+    expect(explainAskFailure("Error: [unavailable] read ETIMEDOUT")).toMatch(/先直接写报障/);
+    expect(explainAskFailure("项目缩写无效")).toBe("项目缩写无效");
+    const env = askEnv({ PATH: "/usr/bin:/bin", HOME: "/Users/demo", BUGBOARD_X: "1" });
+    expect(env.BUGBOARD_X).toBeUndefined();
+    expect(env.PATH.split(":")).toEqual(
+      expect.arrayContaining(["/Users/demo/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
+    );
   });
 
   it("treats a write tool as abort and a read as status", () => {

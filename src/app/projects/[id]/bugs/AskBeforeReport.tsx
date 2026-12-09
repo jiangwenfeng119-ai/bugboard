@@ -7,6 +7,7 @@ import {
   askFillIsPrimary,
   askFillLabel,
   askShowsDraftHint,
+  explainAskFailure,
   fillBugDraft,
   judgmentLabel,
   type AskJudgment,
@@ -331,7 +332,7 @@ export function AskBeforeReport({
                 <summary>{turn.question}</summary>
                 {turn.answer ? <AnswerText text={turn.answer} repoUrl={repoUrl} branch={branch} /> : null}
                 {label ? <span className={`bb-ask-judge is-${turn.judgment}`}>{label}</span> : null}
-                {turn.error ? <p className="bb-error">{turn.error}</p> : null}
+                {turn.error ? <p className="bb-error">{explainAskFailure(turn.error)}</p> : null}
               </details>
             );
           })}
@@ -463,7 +464,7 @@ function AskTurn({
           </button>
         </p>
       ) : null}
-      {turn.error ? <p className="bb-error">{turn.error}</p> : null}
+      {turn.error ? <p className="bb-error">{explainAskFailure(turn.error)}</p> : null}
       <div className="bb-ask-actions">
         {turn.status === "done" && onFill ? (
           <button
