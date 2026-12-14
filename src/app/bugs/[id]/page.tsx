@@ -363,22 +363,44 @@ export default async function BugDetailPage({
       </header>
 
       <div className="bb-bug-layout">
-        <section className="bb-card bb-section-card bb-bug-now" aria-labelledby="bug-now-title">
-          <SectionTitle id="bug-now-title" icon={<IconArrowRight size={16} />}>
-            下一步
-          </SectionTitle>
-          <BugActions
-            bugId={bug.id}
-            status={bug.status}
-            actions={actions}
-            canSupplement={canSupplement}
-            waitCopy={bug.status === "needs_product" ? productWaitCopy(project.product_manager) : ""}
-            retestNote={bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""}
-            brief={brief}
-            returnTo={returnTo}
-          />
-          {acceptance.length > 0 ? <AcceptanceSteps projectId={project.id} steps={acceptance} /> : null}
-        </section>
+        <div className="bb-bug-rail">
+          <section className="bb-card bb-section-card bb-bug-now" aria-labelledby="bug-now-title">
+            <SectionTitle id="bug-now-title" icon={<IconArrowRight size={16} />}>
+              下一步
+            </SectionTitle>
+            <BugActions
+              bugId={bug.id}
+              status={bug.status}
+              actions={actions}
+              canSupplement={canSupplement}
+              waitCopy={bug.status === "needs_product" ? productWaitCopy(project.product_manager) : ""}
+              retestNote={bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""}
+              brief={brief}
+              returnTo={returnTo}
+            />
+            {acceptance.length > 0 ? <AcceptanceSteps projectId={project.id} steps={acceptance} /> : null}
+          </section>
+
+          <aside className="bb-bug-aside">
+            <div className="bb-card bb-section-card">
+              <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
+              <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />
+            </div>
+            {showWakePanel ? (
+              <div className="bb-card bb-section-card">
+                <SectionTitle icon={<IconBell size={16} />}>分派去修理</SectionTitle>
+                <WakeBugButton
+                  bugId={bug.id}
+                  canWake={wakeEnabled && bugAwaitingAgent(bug)}
+                  hold={
+                    bug.status === "needs_product" ? productAgentHold() : ""
+                  }
+                  initial={dispatchHistory}
+                />
+              </div>
+            ) : null}
+          </aside>
+        </div>
 
         <div className="bb-bug-main">
           <article className="bb-card bb-section-card bb-bug-report">
@@ -472,26 +494,6 @@ export default async function BugDetailPage({
             </div>
           </details>
         </div>
-
-        <aside className="bb-bug-aside">
-          <div className="bb-card bb-section-card">
-            <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
-            <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />
-          </div>
-          {showWakePanel ? (
-            <div className="bb-card bb-section-card">
-              <SectionTitle icon={<IconBell size={16} />}>分派去修理</SectionTitle>
-              <WakeBugButton
-                bugId={bug.id}
-                canWake={wakeEnabled && bugAwaitingAgent(bug)}
-                hold={
-                  bug.status === "needs_product" ? productAgentHold() : ""
-                }
-                initial={dispatchHistory}
-              />
-            </div>
-          ) : null}
-        </aside>
       </div>
       <Link href={crumbHref} className="bb-crumb bb-crumb-end">
         ← {crumbLabel}
