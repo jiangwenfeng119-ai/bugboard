@@ -77,6 +77,19 @@ function readyBug(
 }
 
 describe("work loop", () => {
+  it("shows the retest line on the reporter's close list and drops it from the shared queue", async () => {
+    const { services, admin, qa, project } = await setup();
+    const bug = readyBug(services, admin, qa, project.id, "点保存没有反应");
+    services.transitionBug(admin, bug.id, "release_fixes", "已随发布进入待确认");
+    const close = services.listCloseInbox(qa);
+    expect(close.fresh.total).toBe(1);
+    expect(close.fresh.groups[0]?.items[0]?.detail).toContain("打开列表");
+    expect(services.listCloseInbox(admin).fresh.total).toBe(0);
+    const shared = services.withoutInboxItems(services.listInbox(qa), new Set([bug.id]));
+    expect(shared.total).toBe(0);
+    expect(services.listInbox(qa).total).toBe(1);
+  });
+
   it("writes a confirmed fix into 现在怎么用 and keeps the human text", async () => {
     const { services, admin, qa, project } = await setup();
     const handbook = await import("../src/lib/handbook");

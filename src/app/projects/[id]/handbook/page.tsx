@@ -59,7 +59,7 @@ export default async function HandbookPage({
               </p>
               <h3>
                 {decision.bug_id ? (
-                  <Link href={`/bugs/${decision.bug_id}`}>{decision.public_id}</Link>
+                  <Link href={`/bugs/${decision.bug_id}`} prefetch={false}>{decision.public_id}</Link>
                 ) : (
                   decision.public_id
                 )}

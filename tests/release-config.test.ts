@@ -271,6 +271,34 @@ describe("release runner queue", () => {
     expect(row.status).toBe("sent");
   });
 
+  it("keeps a dirty workspace out of the queue and records the hold once", async () => {
+    const { services, dispatch, release, adminId, qaId, project } = await setup();
+    dispatch.saveDispatchSettings(adminId, project.id, {
+      webhookUrl: "",
+      cursorEnabled: false,
+      organizeEnabled: false,
+      repairLocalEnabled: false,
+      deployMode: "restart",
+      deployCommand: "/usr/local/bin/counter-deploy",
+      releaseSchedule: "22:00",
+    });
+    await readyBug(services, qaId, adminId, project.id, "工作区不干净");
+    const reason = "工作区有未提交改动";
+    expect(release.enqueueScheduledReleases(adminId, "22:00", [{ code: "SOC", reason }])).toEqual([]);
+    expect(release.claimQueuedRelease(adminId)).toBeNull();
+    expect(release.listPendingRelease(adminId, project.id).releaseFeedback.latestFailureDetail).toContain(
+      "未提交"
+    );
+    expect(release.enqueueScheduledReleases(adminId, "22:00", [{ code: "soc", reason }])).toEqual([]);
+    const { getDb } = await import("../src/lib/db");
+    const count = getDb()
+      .prepare(
+        "SELECT COUNT(*) AS n FROM project_changes WHERE project_id = ? AND kind = 'release' AND result = 'failed'"
+      )
+      .get(project.id) as { n: number };
+    expect(count.n).toBe(1);
+  });
+
   it("records a failed finish without moving bugs", async () => {
     const { services, dispatch, release, adminId, qaId, project } = await setup();
     dispatch.saveDispatchSettings(adminId, project.id, {

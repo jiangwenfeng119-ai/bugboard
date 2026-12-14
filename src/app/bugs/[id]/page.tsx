@@ -8,8 +8,6 @@ import { SectionTitle } from "@/components/SectionTitle";
 import {
   IconArrowRight,
   IconBell,
-  IconCapture,
-  IconClip,
   IconClock,
   IconCode,
   IconEye,
@@ -18,7 +16,7 @@ import {
 import { roleDisplayName } from "@/lib/account-roles";
 import { canEnterAdmin, hasPermission, isProjectAdmin } from "@/lib/permissions";
 import { requireUser } from "@/lib/session-guard";
-import { formatDateTime } from "@/lib/time";
+import { formatDateTime, formatDateTimeShort } from "@/lib/time";
 import {
   bugActions,
   canAddSupplement,
@@ -36,7 +34,7 @@ import { agentBrief } from "@/lib/agent-brief";
 import { annotateDispatchHistory } from "@/lib/dispatch-history";
 import { bugAwaitingAgent, listDispatchesForBug, projectWakeEnabled } from "@/lib/dispatch";
 import { AskBeforeReport } from "@/app/projects/[id]/bugs/AskBeforeReport";
-import { BugActions } from "./BugActions";
+import { BugActions, PriorityEditor } from "./BugActions";
 import {
   bugPageActions,
   productAgentHold,
@@ -44,7 +42,9 @@ import {
   retestNoteFromEvents,
   statusEventTitle,
 } from "./bug-page-actions";
+import { AcceptanceSteps } from "./AcceptanceSteps";
 import { SeeAlso } from "./SeeAlso";
+import { listAcceptanceSteps } from "@/lib/test-handbook";
 import { ProjectSwitcher } from "@/app/projects/[id]/ProjectSwitcher";
 import { Prose } from "@/components/Prose";
 import { ImageLightbox } from "@/components/ImageLightbox";
@@ -126,23 +126,44 @@ function numberedLabel(file: AttachmentRow, files: AttachmentRow[]) {
 function AttachmentItem({
   file,
   files,
+  presentation = "thumb",
 }: {
   file: AttachmentRow;
   files: AttachmentRow[];
+  presentation?: "thumb" | "plate";
 }) {
   const kind = mediaKind(file);
   const href = `/api/attachments/${file.id}`;
   const label = numberedLabel(file, files);
   const preview = kind === "file" ? attachmentPreview(file) : null;
+  const kb = Math.max(1, Math.round(file.size / 1024));
+  if (kind === "image" && presentation === "plate") {
+    const alt = hashedName(file.filename) ? label : file.filename;
+    return (
+      <li className="is-plate">
+        <ImageLightbox className="bb-evidence-img" src={href} alt={alt} />
+      </li>
+    );
+  }
+  if (kind === "image") {
+    const alt = hashedName(file.filename) ? label : file.filename;
+    return (
+      <li className="is-image">
+        <ImageLightbox className="bb-shot" src={href} alt={alt} />
+        <a
+          className="bb-shot-meta"
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          title={`${label} · ${kb} KB`}
+        >
+          原图
+        </a>
+      </li>
+    );
+  }
   return (
     <li>
-      {kind === "image" ? (
-        <ImageLightbox
-          className="bb-evidence-img"
-          src={href}
-          alt={hashedName(file.filename) ? label : file.filename}
-        />
-      ) : null}
       {kind === "video" ? (
         <video className="bb-evidence-video" controls preload="metadata" src={href} />
       ) : null}
@@ -160,24 +181,29 @@ function AttachmentItem({
       <a href={href} target="_blank" rel="noreferrer">
         {label}
       </a>{" "}
-      <span className="bb-muted">({Math.round(file.size / 1024)} KB)</span>
+      <span className="bb-muted">({kb} KB)</span>
     </li>
   );
 }
 
-function EvidenceCard({ bug }: { bug: BugRow }) {
+function bugHasEvidence(bug: BugRow) {
   const steps = readList(bug.steps_json || "[]");
-  const has =
+  return Boolean(
     bug.quote ||
-    steps.length ||
-    bug.open_question ||
-    bug.source_url ||
-    bug.evidence_sec != null ||
-    bug.confidence === "low";
-  if (!has) return null;
+      steps.length ||
+      bug.source_url ||
+      bug.evidence_sec != null ||
+      bug.capture_session_id ||
+      (bug.confidence === "low" && bug.open_question)
+  );
+}
+
+function EvidenceBlock({ bug }: { bug: BugRow }) {
+  const steps = readList(bug.steps_json || "[]");
+  if (!bugHasEvidence(bug)) return null;
   return (
-    <div className="bb-card bb-section-card">
-      <SectionTitle icon={<IconCapture size={16} />}>证据</SectionTitle>
+    <div className="bb-bug-evidence">
+      <p className="bb-label">证据</p>
       {bug.confidence === "low" && bug.open_question ? (
         <p className="bb-cap-question">{bug.open_question}</p>
       ) : null}
@@ -249,11 +275,21 @@ export default async function BugDetailPage({
   const brief = agentBrief({
     status: bug.status,
     productManager: project.product_manager,
+    reporterName: resolveActorLabel(bug.reporter_type, bug.reporter_id),
     dispatch: dispatchLatest
       ? { status: dispatchLatest.status, detail: dispatchLatest.detail }
       : null,
     events,
   });
+  const acceptance =
+    actions.includes("confirm_fix") ? listAcceptanceSteps(identity, bug.project_id) : [];
+  const reporterName = resolveActorLabel(bug.reporter_type, bug.reporter_id);
+  const handlerName = getBugHandlerLabel(bug) || "—";
+  const images = attachments.filter((file) => mediaKind(file) === "image");
+  const otherFiles = attachments.filter((file) => mediaKind(file) !== "image");
+  const hasBody = bug.body.trim().length > 0;
+  const reportIsEmpty =
+    !hasBody && images.length === 0 && otherFiles.length === 0 && !bugHasEvidence(bug);
 
   return (
     <AppShell
@@ -272,74 +308,134 @@ export default async function BugDetailPage({
         ← {crumbLabel}
       </Link>
 
-      <div className="bb-bug-title">
-        <div className="bb-bug-title-marks">
-          <PriorityMark priority={bug.priority} />
-          <StatusBadge status={bug.status} />
+      <header className="bb-bug-head">
+        <div className="bb-bug-title">
+          <div className="bb-bug-title-marks">
+            <PriorityMark priority={bug.priority} />
+            <StatusBadge status={bug.status} />
+          </div>
+          <h1>{bug.title}</h1>
         </div>
-        <h1>{bug.title}</h1>
-      </div>
-      <p className="bb-muted bb-bug-meta">
-        <span className="bb-bug-id">{bug.public_id}</span>
-        {" · "}
-        提交人 {resolveActorLabel(bug.reporter_type, bug.reporter_id)}
-        {" · "}
-        处理人 {getBugHandlerLabel(bug) || "—"}
-        {" · "}
-        创建 {formatDateTime(bug.created_at)}
-        {" · "}
-        更新 {formatDateTime(bug.updated_at)}
-      </p>
+        <dl className="bb-bug-facts">
+          <div>
+            <dt>编号</dt>
+            <dd>
+              <span className="bb-bug-id">{bug.public_id}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>提交人</dt>
+            <dd>{reporterName}</dd>
+          </div>
+          <div>
+            <dt>处理人</dt>
+            <dd>{handlerName}</dd>
+          </div>
+          <div>
+            <dt>创建</dt>
+            <dd>
+              <time dateTime={bug.created_at} title={formatDateTime(bug.created_at)}>
+                {formatDateTimeShort(bug.created_at)}
+              </time>
+            </dd>
+          </div>
+          <div>
+            <dt>更新</dt>
+            <dd>
+              <time dateTime={bug.updated_at} title={formatDateTime(bug.updated_at)}>
+                {formatDateTimeShort(bug.updated_at)}
+              </time>
+            </dd>
+          </div>
+          {canHandleBugs ? (
+            <div className="is-edit">
+              <dt id="bug-priority-label">优先级</dt>
+              <dd>
+                <PriorityEditor
+                  bugId={bug.id}
+                  currentPriority={bug.priority}
+                  labelledBy="bug-priority-label"
+                />
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      </header>
 
       <div className="bb-bug-layout">
+        <section className="bb-card bb-section-card bb-bug-now" aria-labelledby="bug-now-title">
+          <SectionTitle id="bug-now-title" icon={<IconArrowRight size={16} />}>
+            下一步
+          </SectionTitle>
+          <BugActions
+            bugId={bug.id}
+            status={bug.status}
+            actions={actions}
+            canSupplement={canSupplement}
+            waitCopy={bug.status === "needs_product" ? productWaitCopy(project.product_manager) : ""}
+            retestNote={bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""}
+            brief={brief}
+            returnTo={returnTo}
+          />
+          {acceptance.length > 0 ? <AcceptanceSteps projectId={project.id} steps={acceptance} /> : null}
+        </section>
+
         <div className="bb-bug-main">
-          <EvidenceCard bug={bug} />
-          <section className="bb-card bb-section-card">
-            <SectionTitle icon={<IconCode size={16} />}>对照代码</SectionTitle>
-            <AskBeforeReport
-              projectId={project.id}
-              title=""
-              body=""
-              repoUrl={project.github_url}
-              branch={project.default_branch}
-              seed={`这个报障对应代码的哪里：${bug.title}`}
-              imageIds={attachments.filter((file) => mediaKind(file) === "image").map((file) => file.id)}
-            />
-          </section>
-
-          <div className="bb-card bb-section-card">
+          <article className="bb-card bb-section-card bb-bug-report">
             <SectionTitle icon={<IconPencil size={16} />}>描述</SectionTitle>
-            <Prose text={bug.body} empty="（无描述）" />
-          </div>
-
-          <div className="bb-card bb-section-card">
-            <SectionTitle icon={<IconClip size={16} />}>附件</SectionTitle>
-            {attachments.length === 0 ? (
-              <p className="bb-muted" style={{ margin: 0 }}>
-                无附件
-              </p>
-            ) : (
-              <ul className="bb-attachment-list">
-                {attachments.map((a) => (
-                  <AttachmentItem key={a.id} file={a} files={attachments} />
+            {hasBody ? <Prose text={bug.body} /> : null}
+            {reportIsEmpty ? <p className="bb-muted bb-bug-idle">（无描述）</p> : null}
+            {images.length > 0 ? (
+              <ul className={images.length === 1 ? "bb-bug-gallery is-single" : "bb-bug-gallery"}>
+                {images.map((file) => (
+                  <AttachmentItem key={file.id} file={file} files={images} presentation="plate" />
                 ))}
               </ul>
-            )}
-          </div>
+            ) : null}
+            {otherFiles.length > 0 ? (
+              <ul className="bb-attachment-list">
+                {otherFiles.map((file) => (
+                  <AttachmentItem key={file.id} file={file} files={otherFiles} />
+                ))}
+              </ul>
+            ) : null}
+            <EvidenceBlock bug={bug} />
+          </article>
 
           <div className="bb-card bb-section-card">
             <SectionTitle icon={<IconClock size={16} />}>状态时间线</SectionTitle>
             <ul className="bb-timeline">
               {events.map((e) => {
                 const eventAtt = getAttachments("status_event", e.id);
+                const when = formatDateTime(e.created_at);
+                const who = e.actor_type === "api_key" ? "Agent" : "用户";
                 return (
                   <li key={e.id}>
-                    <div>
-                      <strong>{statusEventTitle(e)}</strong>{" "}
-                      <span className="bb-muted">
-                        · {resolveActorLabel(e.actor_type, e.actor_id)} ·{" "}
-                        {formatDateTime(e.created_at)}
-                      </span>
+                    <div className="bb-event-head">
+                      <div className="bb-event-status">
+                        {e.kind === "supplement" ? (
+                          <strong className="bb-event-title">{statusEventTitle(e)}</strong>
+                        ) : e.from_status ? (
+                          <>
+                            <StatusBadge status={e.from_status} />
+                            <span className="bb-event-arrow">→</span>
+                            <StatusBadge status={e.to_status} />
+                          </>
+                        ) : (
+                          <StatusBadge status={e.to_status} />
+                        )}
+                      </div>
+                      <div className="bb-event-meta">
+                        <span className="bb-event-actor">
+                          <span className="bb-event-who">{who}</span>
+                          <span className="bb-event-name">
+                            {resolveActorLabel(e.actor_type, e.actor_id)}
+                          </span>
+                        </span>
+                        <time className="bb-event-time" dateTime={e.created_at} title={when}>
+                          {formatDateTimeShort(e.created_at)}
+                        </time>
+                      </div>
                     </div>
                     {e.note ? <Prose text={e.note} /> : null}
                     {eventAtt.length > 0 ? (
@@ -354,28 +450,30 @@ export default async function BugDetailPage({
               })}
             </ul>
           </div>
+
+          <details className="bb-bug-fold">
+            <summary className="bb-bug-fold-summary">
+              <IconCode size={16} />
+              <span>对照代码</span>
+              <span className="bb-muted">问这张报障落在代码的哪里</span>
+              <span className="bb-fold-chevron" aria-hidden="true" />
+            </summary>
+            <div className="bb-bug-fold-body">
+              <AskBeforeReport
+                frame="locate"
+                projectId={project.id}
+                title=""
+                body=""
+                repoUrl={project.github_url}
+                branch={project.default_branch}
+                seed={`这个报障对应代码的哪里：${bug.title}`}
+                imageIds={images.map((file) => file.id)}
+              />
+            </div>
+          </details>
         </div>
 
         <aside className="bb-bug-aside">
-          <div className="bb-card bb-section-card">
-            <SectionTitle icon={<IconArrowRight size={16} />}>下一步</SectionTitle>
-            <BugActions
-              bugId={bug.id}
-              status={bug.status}
-              actions={actions}
-              canSupplement={canSupplement}
-              isAdmin={canHandleBugs}
-              currentPriority={bug.priority}
-              waitCopy={
-                bug.status === "needs_product" ? productWaitCopy(project.product_manager) : ""
-              }
-              retestNote={
-                bug.status === "awaiting_confirm" ? retestNoteFromEvents(events) : ""
-              }
-              brief={brief}
-              returnTo={returnTo}
-            />
-          </div>
           <div className="bb-card bb-section-card">
             <SectionTitle icon={<IconEye size={16} />}>先看这张</SectionTitle>
             <SeeAlso bugId={bug.id} items={listSeeAlso(identity, bug.id)} />

@@ -21,10 +21,12 @@ const READ_MAX = 180;
 export function agentBrief(input: {
   status: BugStatus;
   productManager?: string;
+  reporterName?: string;
   dispatch?: AgentDispatchSnap | null;
   events: BriefEvent[];
 }): AgentBrief {
   const manager = input.productManager?.trim() || "产品经理";
+  const reporter = input.reporterName?.trim() || "原报障人";
   const dispatch = input.dispatch ?? null;
 
   if (input.status === "needs_product") {
@@ -40,8 +42,8 @@ export function agentBrief(input: {
     const note = latestNote(input.events, "needs_info");
     return {
       classification: "缺材料",
-      stopped: "等原报障人补上还缺的材料",
-      waiting: "原报障人",
+      stopped: `等 ${reporter} 补上还缺的材料`,
+      waiting: reporter,
       read: clip(markdownSection(note, "还缺")),
     };
   }
@@ -56,8 +58,8 @@ export function agentBrief(input: {
   if (input.status === "awaiting_confirm") {
     return {
       classification: "等验收",
-      stopped: "已经发布，等原报障人按重测说明确认",
-      waiting: "原报障人",
+      stopped: `已经发布，等 ${reporter} 按重测说明确认`,
+      waiting: reporter,
       read: behaviorOf(input.events, ["awaiting_confirm", "ready_to_release"]),
     };
   }
@@ -115,8 +117,8 @@ export function agentBrief(input: {
   if (input.status === "invalid") {
     return {
       classification: "不属实",
-      stopped: "等原报障人认可，或提出异议",
-      waiting: "原报障人",
+      stopped: `等 ${reporter} 认可，或提出异议`,
+      waiting: reporter,
       read: clip(latestNote(input.events, "invalid")),
     };
   }

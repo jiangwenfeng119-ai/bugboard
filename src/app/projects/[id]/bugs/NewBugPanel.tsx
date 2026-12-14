@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardEvent, FormEvent, useEffect, useId, useState } from "react";
+import { ClipboardEvent, FormEvent, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AskBeforeReport } from "./AskBeforeReport";
@@ -46,6 +46,7 @@ export function NewBugPanel({
   const [stepId, setStepId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const requestId = useRef("");
 
   useEffect(() => {
     setMounted(true);
@@ -117,6 +118,12 @@ export function NewBugPanel({
   function closePanel() {
     setOpen(false);
     resetDraft();
+    requestId.current = "";
+  }
+
+  function ensureRequestId() {
+    if (!requestId.current) requestId.current = crypto.randomUUID();
+    return requestId.current;
   }
 
   useEffect(() => {
@@ -137,39 +144,62 @@ export function NewBugPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  function buildBugForm() {
+    const form = new FormData();
+    form.set("title", title);
+    form.set("body", body);
+    form.set("priority", priority);
+    form.set("clientRequestId", ensureRequestId());
+    if (stepId != null) form.set("stepId", String(stepId));
+    form.set("quote", quote);
+    form.set("steps", JSON.stringify(steps));
+    form.set("strokes", JSON.stringify(strokes));
+    form.set("confidence", confidence);
+    form.set("openQuestion", openQuestion);
+    for (const f of files) form.append("files", f.file, f.file.name);
+    return form;
+  }
+
+  async function postBug() {
+    const res = await fetch(`/api/projects/${projectId}/bugs`, {
+      method: "POST",
+      body: buildBugForm(),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      bug?: { id?: number };
+    };
+    if (!res.ok) {
+      const failure = new Error(data.error || `创建失败（HTTP ${res.status}）`);
+      (failure as Error & { http?: boolean }).http = true;
+      throw failure;
+    }
+    if (!data.bug?.id) throw new Error("创建失败");
+    return data.bug.id;
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError("");
     try {
-      const form = new FormData();
-      form.set("title", title);
-      form.set("body", body);
-      form.set("priority", priority);
-      if (stepId != null) form.set("stepId", String(stepId));
-      form.set("quote", quote);
-      form.set("steps", JSON.stringify(steps));
-      form.set("strokes", JSON.stringify(strokes));
-      form.set("confidence", confidence);
-      form.set("openQuestion", openQuestion);
-      for (const f of files) form.append("files", f.file, f.file.name);
-      const res = await fetch(`/api/projects/${projectId}/bugs`, {
-        method: "POST",
-        body: form,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(
-          (data as { error?: string }).error || `创建失败（HTTP ${res.status}）`
-        );
-        return;
+      let bugId: number;
+      try {
+        bugId = await postBug();
+      } catch (err) {
+        const http = err instanceof Error && "http" in err;
+        if (http) throw err;
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+        bugId = await postBug();
       }
       resetDraft();
+      requestId.current = "";
       setOpen(false);
-      router.push(`/bugs/${(data as { bug: { id: number } }).bug.id}`);
+      router.push(`/bugs/${bugId}`);
       router.refresh();
-    } catch {
-      setError("网络异常，请重试");
+    } catch (err) {
+      const http = err instanceof Error && "http" in err;
+      setError(http && err instanceof Error ? err.message : "网络异常，请重试");
     } finally {
       setLoading(false);
     }
@@ -336,7 +366,10 @@ export function NewBugPanel({
       <button
         type="button"
         className="bb-btn"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          ensureRequestId();
+          setOpen(true);
+        }}
       >
         新建报障
       </button>

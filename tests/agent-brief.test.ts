@@ -92,6 +92,22 @@ describe("agent brief", () => {
     expect(brief.read).toBe("点保存之后列表里能看到这条");
   });
 
+  it("names the reporter who has to retest or accept an invalid report", () => {
+    const confirm = agentBrief({
+      status: "awaiting_confirm",
+      reporterName: "lucy.lu",
+      events: [{ to_status: "ready_to_release", note: fixNote }],
+    });
+    expect(confirm.waiting).toBe("lucy.lu");
+    expect(confirm.stopped).toContain("lucy.lu");
+    const invalid = agentBrief({
+      status: "invalid",
+      reporterName: "lucy.lu",
+      events: [{ to_status: "invalid", note: "下拉本来就是空的" }],
+    });
+    expect(invalid.waiting).toBe("lucy.lu");
+  });
+
   it("leaves a finished bug with nothing for a person to do", () => {
     const brief = agentBrief({ status: "confirmed", events: [] });
     expect(brief.classification).toBe("已确认");

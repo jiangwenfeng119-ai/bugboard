@@ -79,8 +79,11 @@ describe("project handbook", () => {
     const accepted = services.createBug(qa, { projectId: project.id, title: "可以做的" });
     services.transitionBug(admin, accepted.id, "request_product", "现在没有");
     services.transitionBug(admin, accepted.id, "accept_product");
-    const bare = handbook.getHandbook(project.id).decisions[0];
+    const bareBook = handbook.getHandbook(project.id);
+    const bare = bareBook.decisions[0];
     expect(bare?.conclusion).toBe("accept");
+    expect(bareBook.boundaries).toContain("可以做");
+    expect(bareBook.boundaries).toContain(accepted.public_id);
     expect(bare?.note).toBe("");
     expect(bare?.actor_label).toBe("owner");
     const bareEvent = services.getBugEvents(admin, accepted.id).at(-1);

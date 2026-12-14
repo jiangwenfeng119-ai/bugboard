@@ -10,6 +10,19 @@ function shanghaiHHMM(now = new Date()) {
   return `${String(clock.getUTCHours()).padStart(2, "0")}:${String(clock.getUTCMinutes()).padStart(2, "0")}`;
 }
 
+function blockedProjects(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  const blocked: { code: string; reason: string }[] = [];
+  for (const item of value.slice(0, 40)) {
+    if (!item || typeof item !== "object") continue;
+    const code = "code" in item && typeof item.code === "string" ? item.code.trim() : "";
+    const reason = "reason" in item && typeof item.reason === "string" ? item.reason.trim() : "";
+    if (!code || !reason || code.length > 40) continue;
+    blocked.push({ code, reason: reason.slice(0, 180) });
+  }
+  return blocked;
+}
+
 function bodyObject(body: unknown): Record<string, unknown> {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("请求无效");
   return body as Record<string, unknown>;
@@ -24,7 +37,7 @@ export async function POST(req: NextRequest) {
     }
     if (body.op === "schedule") {
       const at = typeof body.at === "string" && body.at.trim() ? body.at.trim() : shanghaiHHMM();
-      return json({ queued: enqueueScheduledReleases(identity, at) });
+      return json({ queued: enqueueScheduledReleases(identity, at, blockedProjects(body.blocked)) });
     }
     if (body.op === "finish") {
       const dispatchId = body.dispatchId;

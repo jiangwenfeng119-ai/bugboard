@@ -1,8 +1,10 @@
 import { getDb, nowIso } from "./db";
 import {
   CONFIRMED_HEADING,
+  DECISION_HEADING,
   RELEASED_HEADING,
   appendHandbookEntries,
+  decisionBoundaryLine,
 } from "./handbook-memory";
 import {
   emptyHandbook,
@@ -183,4 +185,33 @@ export function recordProductDecision(input: DecisionInsert) {
       label,
       input.createdAt
     );
+  appendDecisionBoundary(input.projectId, {
+    key: `${input.publicId} ${input.createdAt}`,
+    line: decisionBoundaryLine({
+      at: input.createdAt,
+      publicId: input.publicId,
+      title: input.title,
+      conclusion: input.conclusion,
+    }),
+  });
+}
+
+function appendDecisionBoundary(projectId: number, entry: { key: string; line: string }) {
+  const current = getHandbook(projectId);
+  const next = appendHandbookEntries(
+    current.boundaries,
+    DECISION_HEADING,
+    [entry],
+    SECTION_LIMITS.boundaries.max
+  );
+  if (next === current.boundaries.trim()) return;
+  getDb()
+    .prepare(
+      `INSERT INTO project_handbooks (project_id, usage, boundaries, release_notes, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(project_id) DO UPDATE SET
+         boundaries = excluded.boundaries,
+         updated_at = excluded.updated_at`
+    )
+    .run(projectId, current.usage, next, current.release_notes, nowIso());
 }

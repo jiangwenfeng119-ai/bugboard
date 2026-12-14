@@ -309,6 +309,19 @@ function migrateSchema(db: Database.Database) {
   ensureAsk(db);
   ensureSeeAlso(db);
   ensureAccountRoles(db);
+  ensureBugClientRequest(db);
+}
+
+function ensureBugClientRequest(db: Database.Database) {
+  const cols = new Set(columnNames(db, "bugs"));
+  if (!cols.has("client_request_id")) {
+    db.exec("ALTER TABLE bugs ADD COLUMN client_request_id TEXT");
+  }
+  db.exec(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_bugs_client_request
+     ON bugs(project_id, reporter_type, reporter_id, client_request_id)
+     WHERE client_request_id IS NOT NULL`
+  );
 }
 
 function ensureAccountRoles(db: Database.Database) {

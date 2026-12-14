@@ -373,7 +373,7 @@ export function ChangesPanel({
                         <div className="bb-change-bugs">
                           {item.bugs.map((bug) =>
                             bug.href ? (
-                              <Link key={bug.id} href={bug.href} className="bb-bug-id">
+                              <Link key={bug.id} href={bug.href} className="bb-bug-id" prefetch={false}>
                                 {bug.label}
                               </Link>
                             ) : (

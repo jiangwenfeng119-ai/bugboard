@@ -8,9 +8,11 @@ import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session-guard";
 import {
   bugTotalsByProject,
+  listCloseInbox,
   listInbox,
   listMyOpenBugs,
   listProjects,
+  withoutInboxItems,
   openBugCountsByProject,
   type ProjectAttentionCounts,
 } from "@/lib/services";
@@ -81,8 +83,13 @@ export default async function ProjectsPage({
   const sort = resolveProjectSort(sp.sort);
   const inboxOpenProjectId = parseInboxOpenProject(sp.inbox);
   const projects = sortProjects(listProjects(identity), sort, bugTotalsByProject(identity));
-  const inbox = listInbox(identity);
+  const close = listCloseInbox(identity);
+  const closeIds = new Set(
+    [...close.fresh.groups, ...close.stale.groups].flatMap((group) => group.items.map((item) => item.id))
+  );
+  const inbox = withoutInboxItems(listInbox(identity), closeIds);
   const mine = listMyOpenBugs(identity);
+  const nothingOpen = close.fresh.total === 0 && close.stale.total === 0 && inbox.total === 0;
   const openCounts = openBugCountsByProject(identity);
   const canManage = isAdminRole(identity.role);
   const canDelete = isSuperAdminRole(identity.role);
@@ -108,10 +115,30 @@ export default async function ProjectsPage({
       </div>
 
       <InboxSection
-        inbox={inbox}
+        inbox={close.fresh}
+        title="等我拍板"
         icon={<IconInbox size={16} />}
+        headingId="bb-close-title"
+        empty="现在没有需要你拍板或处理的报障"
+        hideWhenEmpty={!nothingOpen}
         openProjectId={inboxOpenProjectId}
       />
+      {close.stale.total > 0 ? (
+        <InboxSection
+          inbox={close.stale}
+          title="超过 7 天的不属实"
+          icon={<IconInbox size={16} />}
+          headingId="bb-stale-title"
+          openProjectId={inboxOpenProjectId}
+        />
+      ) : null}
+      {inbox.total > 0 ? (
+        <InboxSection
+          inbox={inbox}
+          icon={<IconInbox size={16} />}
+          openProjectId={inboxOpenProjectId}
+        />
+      ) : null}
       <InboxSection
         inbox={mine}
         title="我提交的"

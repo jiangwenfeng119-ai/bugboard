@@ -294,19 +294,23 @@ export function claimQueuedRelease(identity: Identity, projectKey?: string): Rel
   })();
 }
 
-/** 给 release_schedule 刚好是 at（HH:MM）、会自动部署、并且还有待发布内容的项目各入队一条。 */
-export function enqueueScheduledReleases(identity: Identity, at: string) {
+/** 给 release_schedule 刚好是 at（HH:MM）、会自动部署、并且还有待发布内容的项目各入队一条。工作区已经不干净的项目不入队，只记下失败原因。 */
+export function enqueueScheduledReleases(
+  identity: Identity,
+  at: string,
+  blocked: { code: string; reason: string }[] = []
+) {
   if (!requirePermission(identity, "release.run")) throw new Error("需要管理员权限");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new Error("定时无效");
   const rows = getDb()
     .prepare(
-      `SELECT p.id, p.code
+      `SELECT p.id, p.code, p.slug, p.default_branch
        FROM project_dispatch d
        JOIN projects p ON p.id = d.project_id
        WHERE d.release_schedule = ? AND d.deploy_mode IN ('restart', 'ecs_deploy')
        ORDER BY p.id`
     )
-    .all(at) as { id: number; code: string }[];
+    .all(at) as { id: number; code: string; slug: string; default_branch: string }[];
   const created: { projectId: number; dispatchId: number; code: string }[] = [];
   getDb().transaction(() => {
     expireStaleRunningReleases();
@@ -314,6 +318,11 @@ export function enqueueScheduledReleases(identity: Identity, at: string) {
       if (!isProjectAdmin(identity, row.id)) continue;
       if (releaseInFlight(row.id)) continue;
       if (!hasPendingRelease(row.id)) continue;
+      const reason = holdReason(blocked, row);
+      if (reason) {
+        recordHeldRelease(identity, row, reason);
+        continue;
+      }
       const dispatchId = insertQueuedRelease(row.id, {
         mode: "run",
         trigger: "scheduled",
@@ -325,6 +334,47 @@ export function enqueueScheduledReleases(identity: Identity, at: string) {
     }
   })();
   return created;
+}
+
+function holdReason(
+  blocked: { code: string; reason: string }[],
+  project: { code: string; slug: string }
+) {
+  const keys = new Set([project.code.trim().toLowerCase(), project.slug.trim().toLowerCase()]);
+  const hit = blocked.find((item) => keys.has(item.code.trim().toLowerCase()));
+  return (hit?.reason || "").trim().replace(/\s+/g, " ").slice(0, 180);
+}
+
+function recordHeldRelease(
+  identity: Identity,
+  project: { id: number; default_branch: string },
+  detail: string
+) {
+  const actorType = identity.kind === "user" ? "user" : "api_key";
+  const actorId = identity.kind === "user" ? identity.userId : identity.apiKeyId;
+  const latest = getDb()
+    .prepare(
+      `SELECT result, detail FROM project_changes
+       WHERE project_id = ? AND kind = 'release'
+       ORDER BY id DESC LIMIT 1`
+    )
+    .get(project.id) as { result: string | null; detail: string | null } | undefined;
+  if (latest?.result === "failed" && (latest.detail || "").trim() === detail) return;
+  getDb()
+    .prepare(
+      `INSERT INTO project_changes (
+         project_id, kind, title, summary, commit_shas, branch, bug_ids,
+         release_change_id, trigger, result, detail, actor_type, actor_id, created_at
+       ) VALUES (?, 'release', '发布未入队', NULL, '[]', ?, '[]', NULL, 'scheduled', 'failed', ?, ?, ?, ?)`
+    )
+    .run(
+      project.id,
+      project.default_branch.trim() || null,
+      detail,
+      actorType,
+      actorId,
+      nowIso()
+    );
 }
 
 /** 发布任务跑完后记账。成功只推进仍待发布的报障；失败只留失败记录。记账抛错时改记失败并结束任务。 */

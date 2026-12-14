@@ -97,7 +97,7 @@ export function ActionBell() {
   const items = inbox ? flattenInbox(inbox) : [];
   const badge = total > 99 ? "99+" : total > 0 ? String(total) : null;
   const label =
-    total > 0 ? `待我处理 ${total} 条` : "现在没有需要你处理的报障";
+    total > 0 ? `要我动手 ${total} 条，不含待发布` : "现在没有需要你动手的报障";
 
   return (
     <div className="bb-action-bell" ref={rootRef}>
@@ -118,7 +118,7 @@ export function ActionBell() {
       {open ? (
         <div id={menuId} className="bb-action-bell-panel" role="menu">
           <div className="bb-action-bell-head">
-            <span className="bb-action-bell-title">待我处理</span>
+            <span className="bb-action-bell-title">要我动手，不含待发布</span>
             <span className="bb-action-bell-count">{total}</span>
           </div>
           {items.length === 0 ? (
@@ -131,6 +131,7 @@ export function ActionBell() {
                     href={bugDetailHref(item.id, "inbox")}
                     className="bb-action-bell-row"
                     role="menuitem"
+                    prefetch={false}
                     onClick={() => setOpen(false)}
                   >
                     <span className="bb-action-bell-project">{item.projectName}</span>

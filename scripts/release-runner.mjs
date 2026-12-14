@@ -77,6 +77,20 @@ export function parseAheadBehind(output) {
   return { behind: Number(match[1]), ahead: Number(match[2]) };
 }
 
+/** Projects whose workspace is already dirty. Those must not be enqueued. */
+export function releaseBlocks(projects, dirtyOf) {
+  const blocked = [];
+  const seen = new Set();
+  for (const [code, dir] of Object.entries(projects || {})) {
+    const key = String(code || "").trim();
+    const workspace = typeof dir === "string" ? dir.trim() : "";
+    if (!key || !workspace || seen.has(key)) continue;
+    seen.add(key);
+    if (dirtyOf(workspace)) blocked.push({ code: key, reason: DIRTY });
+  }
+  return blocked;
+}
+
 export function parseDirty(porcelain) {
   return String(porcelain || "")
     .split("\n")
@@ -249,7 +263,14 @@ export async function runReleasePass({ config, args, now = new Date(), request, 
   const runExec = exec || defaultExec;
   const look = stat || defaultStat;
   if (args.schedule) {
-    await call({ op: "schedule", at: args.at || shanghaiHHMM(now) });
+    const blocked = releaseBlocks(config.projects, (dir) => {
+      const looked = look(dir);
+      if (!looked.exists || !looked.isDirectory) return false;
+      const porcelain = runGit(dir, ["status", "--porcelain"]);
+      if (porcelain.code !== 0) return false;
+      return parseDirty(porcelain.stdout);
+    });
+    await call({ op: "schedule", at: args.at || shanghaiHHMM(now), blocked });
   }
   let ran = 0;
   let failedCount = 0;

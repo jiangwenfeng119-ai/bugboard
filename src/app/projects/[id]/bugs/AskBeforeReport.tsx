@@ -61,6 +61,7 @@ export function AskBeforeReport({
   onFill,
   files = [],
   imageIds = [],
+  frame = "file",
 }: {
   projectId: number;
   title: string;
@@ -71,6 +72,8 @@ export function AskBeforeReport({
   onFill?: (next: { title: string; body: string; priority?: Priority | ""; attachment?: string }) => void;
   files?: PendingFile[];
   imageIds?: number[];
+  /** file: 建单前提问。locate: 已有报障上对照代码，标题由外层折叠条承担。 */
+  frame?: "file" | "locate";
 }) {
   const labelId = useId();
   const [threadId] = useState(() => crypto.randomUUID().replace(/-/g, "").slice(0, 20));
@@ -300,14 +303,22 @@ export function AskBeforeReport({
     setHint(next.attachment ? `${head}附件：${next.attachment}` : head);
   }
 
+  const locating = frame === "locate";
+
   return (
-    <section className="bb-ask" aria-labelledby={labelId}>
-      <div className="bb-ask-head">
-        <SectionTitle as="h3" id={labelId} icon={<IconMessage size={16} />}>
-          问问项目助理
-        </SectionTitle>
-        <p>先确认现在能不能做。只回答，不改代码，也不替你提交。</p>
-      </div>
+    <section
+      className={locating ? "bb-ask is-locate" : "bb-ask"}
+      aria-labelledby={locating ? undefined : labelId}
+      aria-label={locating ? "对照代码" : undefined}
+    >
+      {locating ? null : (
+        <div className="bb-ask-head">
+          <SectionTitle as="h3" id={labelId} icon={<IconMessage size={16} />}>
+            问问项目助理
+          </SectionTitle>
+          <p>先确认现在能不能做。只回答，不改代码，也不替你提交。</p>
+        </div>
+      )}
 
       {turns.length > 0 ? (
         <div className="bb-ask-log">

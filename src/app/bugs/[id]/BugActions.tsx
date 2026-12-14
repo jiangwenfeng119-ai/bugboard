@@ -57,8 +57,6 @@ export function BugActions({
   status,
   actions,
   canSupplement = false,
-  isAdmin,
-  currentPriority,
   waitCopy = "",
   retestNote = "",
   brief = null,
@@ -68,8 +66,6 @@ export function BugActions({
   status: BugStatus;
   actions: TransitionAction[];
   canSupplement?: boolean;
-  isAdmin: boolean;
-  currentPriority: Priority;
   waitCopy?: string;
   retestNote?: string;
   brief?: {
@@ -90,7 +86,6 @@ export function BugActions({
   const titleId = useId();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [priority, setPriority] = useState<Priority>(currentPriority);
   const [mounted, setMounted] = useState(false);
   const pageActions = bugPageActions(actions);
 
@@ -208,30 +203,6 @@ export function BugActions({
     }
   }
 
-  async function savePriority() {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(`/api/bugs/${bugId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priority }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(
-          (data as { error?: string }).error || `更新失败（HTTP ${res.status}）`
-        );
-        return;
-      }
-      router.refresh();
-    } catch {
-      setError("网络异常，请重试");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   const contextNotes = (
     <>
       {brief ? (
@@ -249,7 +220,7 @@ export function BugActions({
             <dd>{brief.waiting}</dd>
           </div>
           {brief.read ? (
-            <div>
+            <div className="is-wide">
               <dt>读到了</dt>
               <dd>{brief.read}</dd>
             </div>
@@ -266,14 +237,12 @@ export function BugActions({
     </>
   );
 
-  if (pageActions.length === 0 && !canSupplement && !isAdmin) {
+  if (pageActions.length === 0 && !canSupplement) {
     return (
       <div>
         {contextNotes}
         {waitCopy || brief ? null : (
-          <p className="bb-muted" style={{ margin: 0 }}>
-            {nextStepIdleCopy(status)}
-          </p>
+          <p className="bb-muted bb-bug-idle">{nextStepIdleCopy(status)}</p>
         )}
       </div>
     );
@@ -382,71 +351,91 @@ export function BugActions({
   return (
     <div>
       {contextNotes}
-      {pageActions.length > 0 || canSupplement ? (
-        <div
-          className="bb-bug-next-actions"
-          style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
-        >
-          {progressActions.map(actionButton)}
-          {canSupplement ? (
-            <button
-              type="button"
-              className={nextStepButtonClass("add_supplement", { active, primary })}
-              aria-pressed={active === "add_supplement"}
-              disabled={loading}
-              onClick={() => openNoted("add_supplement")}
-            >
-              补充说明
-            </button>
-          ) : null}
-          {dangerActions.map(actionButton)}
-        </div>
-      ) : (
-        brief ? null : (
-          <p className="bb-muted">
-            这一步在等别人处理。你可以先看时间线；有可做的操作时会出现在这里。
-          </p>
-        )
-      )}
+      <div className="bb-bug-next-actions">
+        {progressActions.map(actionButton)}
+        {canSupplement ? (
+          <button
+            type="button"
+            className={nextStepButtonClass("add_supplement", { active, primary })}
+            aria-pressed={active === "add_supplement"}
+            disabled={loading}
+            onClick={() => openNoted("add_supplement")}
+          >
+            补充说明
+          </button>
+        ) : null}
+        {dangerActions.map(actionButton)}
+      </div>
 
       {noteDialog}
 
-      {isAdmin ? (
-        <div
-          style={{
-            marginTop: "1rem",
-            paddingTop: "1rem",
-            borderTop: "1px solid var(--line)",
-            display: "flex",
-            gap: "0.5rem",
-            alignItems: "center",
-          }}
-        >
-          <label className="bb-label" style={{ margin: 0, width: "auto" }}>
-            优先级
-          </label>
-          <select
-            className="bb-select"
-            style={{ width: "auto" }}
-            value={priority}
-            onChange={(e) => setPriority(e.target.value as Priority)}
-          >
-            <option value="p1">P1</option>
-            <option value="p2">P2</option>
-            <option value="p3">P3</option>
-          </select>
-          <button
-            type="button"
-            className="bb-btn bb-btn-secondary"
-            disabled={loading || priority === currentPriority}
-            onClick={savePriority}
-          >
-            保存优先级
-          </button>
-        </div>
-      ) : null}
-
       {!active && error ? <p className="bb-error">{error}</p> : null}
     </div>
+  );
+}
+
+export function PriorityEditor({
+  bugId,
+  currentPriority,
+  labelledBy,
+}: {
+  bugId: number;
+  currentPriority: Priority;
+  labelledBy?: string;
+}) {
+  const router = useRouter();
+  const selectId = useId();
+  const [priority, setPriority] = useState<Priority>(currentPriority);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/bugs/${bugId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ priority }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError((data as { error?: string }).error || `更新失败（HTTP ${res.status}）`);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setError("网络异常，请重试");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <form className="bb-priority-edit" onSubmit={(event) => void save(event)}>
+      {labelledBy ? null : (
+        <label className="bb-sr-only" htmlFor={selectId}>
+          优先级
+        </label>
+      )}
+      <select
+        id={selectId}
+        className="bb-select"
+        aria-labelledby={labelledBy}
+        value={priority}
+        onChange={(event) => setPriority(event.target.value as Priority)}
+      >
+        <option value="p1">P1</option>
+        <option value="p2">P2</option>
+        <option value="p3">P3</option>
+      </select>
+      {priority !== currentPriority || loading ? (
+        <button className="bb-btn bb-btn-secondary" type="submit" disabled={loading}>
+          {loading ? "保存中…" : "保存"}
+        </button>
+      ) : null}
+      {error ? <p className="bb-error">{error}</p> : null}
+    </form>
   );
 }

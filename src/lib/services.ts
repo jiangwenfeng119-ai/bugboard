@@ -15,7 +15,7 @@ import {
   type DispatchReason,
 } from "./dispatch";
 import { appendProjectMemory, recordProductDecision } from "./handbook";
-import { confirmedMemoryLine } from "./handbook-memory";
+import { confirmedMemoryLine, markdownSection } from "./handbook-memory";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "./limits";
 import { recentShanghaiDateKeys, shanghaiDaySql, shanghaiDayStartIso, shanghaiYymmdd } from "./time";
 import {
@@ -651,6 +651,31 @@ function parsePriority(raw?: string | null): Priority {
   return value;
 }
 
+export type CreatedBug = BugRow & { freshlyCreated: boolean };
+
+function clientRequestKey(raw?: string | null) {
+  if (raw == null) return null;
+  const value = raw.trim();
+  if (!value) return null;
+  if (value.length > 80 || !/^[A-Za-z0-9_-]+$/.test(value)) {
+    throw new Error("提交标识无效");
+  }
+  return value;
+}
+
+function findBugByClientRequest(
+  projectId: number,
+  reporter: { type: "user" | "api_key"; id: number },
+  requestId: string
+) {
+  return getDb()
+    .prepare(
+      `SELECT id FROM bugs
+       WHERE project_id = ? AND reporter_type = ? AND reporter_id = ? AND client_request_id = ?`
+    )
+    .get(projectId, reporter.type, reporter.id, requestId) as { id: number } | undefined;
+}
+
 export function createBug(
   identity: Identity,
   data: {
@@ -660,9 +685,10 @@ export function createBug(
     priority?: Priority;
     evidence?: BugEvidenceInput;
     wakeSource?: WakeSource;
+    clientRequestId?: string | null;
   },
   options?: { deferWake?: boolean; testStepId?: number }
-) {
+): CreatedBug {
   getProject(identity, data.projectId);
   if (!hasPermission(identity, "bugs.report")) throw new Error("没有提报权限");
   if (options?.testStepId != null) {
@@ -675,12 +701,17 @@ export function createBug(
   if (body.length > BUG_BODY_MAX) throw new Error(`描述不能超过 ${BUG_BODY_MAX} 字`);
   const priority = parsePriority(data.priority);
   const evidence = data.evidence ? parseBugEvidence(data.evidence) : null;
+  const requestId = clientRequestKey(data.clientRequestId);
   const t = nowIso();
   const reporter =
     identity.kind === "user"
       ? { type: "user" as const, id: identity.userId }
       : { type: "api_key" as const, id: identity.apiKeyId };
   const insert = getDb().transaction(() => {
+    if (requestId) {
+      const prior = findBugByClientRequest(data.projectId, reporter, requestId);
+      if (prior) return { id: prior.id, created: false };
+    }
     const project = getDb()
       .prepare("SELECT code FROM projects WHERE id = ?")
       .get(data.projectId) as { code: string } | undefined;
@@ -695,8 +726,11 @@ export function createBug(
     const publicId = nextPublicId(project.code, t, existing);
     const info = getDb()
       .prepare(
-        `INSERT INTO bugs (project_id, public_id, title, body, priority, status, reporter_type, reporter_id, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`
+        `INSERT INTO bugs (
+           project_id, public_id, title, body, priority, status,
+           reporter_type, reporter_id, created_at, updated_at, client_request_id
+         )
+         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`
       )
       .run(
         data.projectId,
@@ -707,7 +741,8 @@ export function createBug(
         reporter.type,
         reporter.id,
         t,
-        t
+        t,
+        requestId
       );
     const id = Number(info.lastInsertRowid);
     getDb()
@@ -746,28 +781,43 @@ export function createBug(
     if (options?.testStepId != null) {
       writeTestStepLink(identity, data.projectId, options.testStepId, id);
     }
-    return id;
+    return { id, created: true };
   });
   let bugId = 0;
+  let created = false;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      bugId = insert.immediate();
+      const result = insert.immediate();
+      bugId = result.id;
+      created = result.created;
       break;
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
+      if (requestId) {
+        const prior = findBugByClientRequest(data.projectId, reporter, requestId);
+        if (prior) {
+          bugId = prior.id;
+          created = false;
+          break;
+        }
+      }
       if (!/UNIQUE/i.test(message) || attempt === 2) throw error;
     }
   }
   const bug = getBug(identity, bugId);
   const source = wakeSourceFor(identity, data.wakeSource);
-  if (!options?.deferWake && wakesOnCreate(readBehavior(data.projectId), source)) {
+  if (
+    created &&
+    !options?.deferWake &&
+    wakesOnCreate(readBehavior(data.projectId), source)
+  ) {
     try {
       scheduleAgentWake(bug, "created");
     } catch (error) {
       console.error("dispatch schedule failed", error instanceof Error ? error.message : error);
     }
   }
-  return bug;
+  return Object.assign(bug, { freshlyCreated: created });
 }
 
 export const BUG_SORT_KEYS = [
@@ -2048,6 +2098,8 @@ export type InboxItem = {
   priority: Priority;
   status: InboxKind;
   hint: string;
+  /** 待确认时的重测说明，一行。 */
+  detail?: string;
 };
 
 export type InboxGroup = {
@@ -2237,6 +2289,140 @@ function buildInbox(identity: Identity, excludeStatuses: readonly InboxKind[] = 
 
 export function listInbox(identity: Identity): Inbox {
   return buildInbox(identity);
+}
+
+const CLOSE_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+const STOCK_RETEST = new Set(["已随发布进入待确认", "确认已修复"]);
+
+export function listCloseInbox(identity: Identity): { fresh: Inbox; stale: Inbox } {
+  const projects = listProjects(identity);
+  const empty = { total: 0, groups: [] as InboxGroup[] };
+  if (projects.length === 0) return { fresh: empty, stale: empty };
+  const ids = projects.map((project) => project.id);
+  const placeholders = ids.map(() => "?").join(",");
+  const actorType = identity.kind === "user" ? "user" : "api_key";
+  const actorId = identity.kind === "user" ? identity.userId : identity.apiKeyId;
+  const rows = getDb()
+    .prepare(
+      `SELECT ${INBOX_SELECT}
+       FROM bugs
+       WHERE project_id IN (${placeholders})
+         AND reporter_type = ?
+         AND reporter_id = ?
+         AND status IN ('awaiting_confirm', 'invalid', 'needs_info')`
+    )
+    .all(...ids, actorType, actorId) as InboxRow[];
+  const notes = retestExcerpts(rows.filter((row) => row.status === "awaiting_confirm").map((row) => row.id));
+  const now = Date.now();
+  const fresh: InboxRow[] = [];
+  const stale: InboxRow[] = [];
+  for (const row of rows) {
+    const at = Date.parse(row.updated_at);
+    if (row.status === "invalid" && Number.isFinite(at) && now - at >= CLOSE_STALE_MS) stale.push(row);
+    else fresh.push(row);
+  }
+  return {
+    fresh: inboxFromPersonal(projects, fresh, notes),
+    stale: inboxFromPersonal(projects, stale, notes),
+  };
+}
+
+export function withoutInboxItems(inbox: Inbox, ids: Set<number>): Inbox {
+  let total = 0;
+  const groups: InboxGroup[] = [];
+  for (const group of inbox.groups) {
+    const items = group.items.filter((item) => !ids.has(item.id));
+    if (items.length === 0 && group.pendingOverflow === 0) continue;
+    const counts = INBOX_KIND_ORDER.flatMap((kind) => {
+      const count = items.filter((item) => item.status === kind).length;
+      return count > 0 ? [{ kind, label: INBOX_KIND_LABEL[kind], count }] : [];
+    });
+    total += items.length + group.pendingOverflow;
+    groups.push({ ...group, items, counts });
+  }
+  return { total, groups };
+}
+
+function inboxFromPersonal(
+  projects: ProjectRow[],
+  rows: InboxRow[],
+  notes: Map<number, string>
+): Inbox {
+  const byProject = new Map<number, InboxRow[]>();
+  for (const row of rows) {
+    const list = byProject.get(row.project_id) ?? [];
+    list.push(row);
+    byProject.set(row.project_id, list);
+  }
+  let total = 0;
+  const groups: InboxGroup[] = [];
+  for (const project of projects) {
+    const list = byProject.get(project.id);
+    if (!list?.length) continue;
+    list.sort((a, b) => {
+      const kind = INBOX_KIND_ORDER.indexOf(a.status) - INBOX_KIND_ORDER.indexOf(b.status);
+      if (kind !== 0) return kind;
+      if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
+      return b.id - a.id;
+    });
+    const counts = INBOX_KIND_ORDER.flatMap((kind) => {
+      const count = list.filter((row) => row.status === kind).length;
+      return count > 0 ? [{ kind, label: INBOX_KIND_LABEL[kind], count }] : [];
+    });
+    total += list.length;
+    groups.push({
+      projectId: project.id,
+      projectName: project.name,
+      counts,
+      pendingOverflow: 0,
+      items: list.map((row) => ({
+        id: row.id,
+        publicId: row.public_id,
+        title: row.title,
+        priority: row.priority,
+        status: row.status,
+        hint: INBOX_HINT[row.status],
+        detail: notes.get(row.id) || undefined,
+      })),
+    });
+  }
+  return { total, groups };
+}
+
+function retestExcerpts(bugIds: number[]) {
+  const notes = new Map<number, string>();
+  if (bugIds.length === 0) return notes;
+  const marks = bugIds.map(() => "?").join(",");
+  const events = getDb()
+    .prepare(
+      `SELECT bug_id, to_status, note
+       FROM bug_status_events
+       WHERE bug_id IN (${marks})
+         AND to_status IN ('awaiting_confirm', 'ready_to_release')
+         AND note IS NOT NULL AND trim(note) != ''
+       ORDER BY id DESC`
+    )
+    .all(...bugIds) as { bug_id: number; to_status: string; note: string }[];
+  const byBug = new Map<number, { to_status: string; note: string }[]>();
+  for (const event of events) {
+    const list = byBug.get(event.bug_id) ?? [];
+    list.push(event);
+    byBug.set(event.bug_id, list);
+  }
+  for (const [bugId, list] of byBug) {
+    const awaiting = list.find(
+      (event) => event.to_status === "awaiting_confirm" && !STOCK_RETEST.has(event.note.trim())
+    );
+    const submitted = list.find((event) => event.to_status === "ready_to_release");
+    const text = awaiting
+      ? markdownSection(awaiting.note, "请这样重测") || awaiting.note
+      : submitted
+        ? markdownSection(submitted.note, "请这样重测")
+        : "";
+    const line = text.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (line) notes.set(bugId, line);
+  }
+  return notes;
 }
 
 /** Top-bar bell: same as 待我处理, but never includes 待发布 (release agent handles those). */

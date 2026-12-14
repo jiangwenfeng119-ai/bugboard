@@ -178,6 +178,36 @@ function resultView(row: ResultRow): TestResultView {
   };
 }
 
+export type AcceptanceStep = {
+  id: number;
+  title: string;
+  status: "untested" | "pass" | "fail";
+};
+
+/** Steps the reporter can check while confirming. Empty for API keys. */
+export function listAcceptanceSteps(identity: Identity, projectId: number): AcceptanceStep[] {
+  requireProject(identity, projectId);
+  if (identity.kind !== "user") return [];
+  const rows = getDb()
+    .prepare(
+      `SELECT s.id, s.title, r.status AS result_status
+       FROM test_steps s
+       LEFT JOIN test_results r ON r.step_id = s.id AND r.user_id = ?
+       WHERE s.project_id = ?
+       ORDER BY s.position, s.id`
+    )
+    .all(identity.userId, projectId) as {
+    id: number;
+    title: string;
+    result_status: string | null;
+  }[];
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    status: row.result_status === "pass" || row.result_status === "fail" ? row.result_status : "untested",
+  }));
+}
+
 export function listTestHandbook(identity: Identity, projectId: number): TestHandbookPayload {
   requireProject(identity, projectId);
   const flows = getDb()

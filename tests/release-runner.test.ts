@@ -11,6 +11,7 @@ import {
   parseRunnerArgs,
   planGitSync as runnerPlan,
   readReleaseConfig,
+  releaseBlocks,
   runReleasePass,
   shanghaiHHMM,
 } from "../scripts/release-runner.mjs";
@@ -25,6 +26,14 @@ const inputs = [
 ];
 
 describe("release runner planning", () => {
+  it("blocks enqueue when the workspace is already dirty", () => {
+    const blocked = releaseBlocks(
+      { SOC: "/tmp/soc", WEB: "/tmp/web", "": "/tmp/skip" },
+      (dir: string) => dir === "/tmp/soc"
+    );
+    expect(blocked).toEqual([{ code: "SOC", reason: "工作区有未提交改动" }]);
+  });
+
   it("uses the same git decision as the library", () => {
     for (const input of inputs) {
       expect(runnerPlan(input)).toEqual(planGitSync(input));

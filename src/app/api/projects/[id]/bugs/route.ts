@@ -53,6 +53,7 @@ export async function POST(
     let bodyText: string | undefined;
     let priority: Priority | undefined;
     let evidence: BugEvidenceInput | undefined;
+    let clientRequestId: string | undefined;
     let testStepId: number | undefined;
     let files: { filename: string; mime: string; buffer: Buffer }[] = [];
 
@@ -68,6 +69,7 @@ export async function POST(
       title = String(form.get("title") || "");
       bodyText = String(form.get("body") || "") || undefined;
       priority = (String(form.get("priority") || "p2") as Priority) || "p2";
+      clientRequestId = String(form.get("clientRequestId") || "") || undefined;
       readStepId(form.get("stepId"));
       const record: Record<string, unknown> = {};
       for (const key of [
@@ -98,13 +100,15 @@ export async function POST(
       title = body.title;
       bodyText = body.body;
       priority = body.priority;
+      clientRequestId =
+        typeof body.clientRequestId === "string" ? body.clientRequestId : undefined;
       evidence = evidenceInput(body);
       readStepId(body.stepId);
     }
 
     const parsedEvidence = evidence ? parseBugEvidence(evidence) : undefined;
     assertUploadsReady(files, parsedEvidence?.attachmentIds.length || 0);
-    const bug = createBug(
+    const created = createBug(
       identity,
       {
         projectId: Number(id),
@@ -112,17 +116,21 @@ export async function POST(
         body: bodyText,
         priority,
         evidence,
+        clientRequestId,
       },
       testStepId == null ? undefined : { testStepId }
     );
-    for (const f of files) {
-      saveUploadedFile({
-        ownerType: "bug",
-        ownerId: bug.id,
-        filename: f.filename,
-        mime: f.mime,
-        buffer: f.buffer,
-      });
+    const { freshlyCreated, ...bug } = created;
+    if (freshlyCreated) {
+      for (const f of files) {
+        saveUploadedFile({
+          ownerType: "bug",
+          ownerId: bug.id,
+          filename: f.filename,
+          mime: f.mime,
+          buffer: f.buffer,
+        });
+      }
     }
     return json({ bug }, 201);
   });

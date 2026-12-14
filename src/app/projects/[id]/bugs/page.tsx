@@ -207,6 +207,7 @@ export default async function BugsPage({
                         href={href}
                         className={active ? "bb-sort is-active" : "bb-sort"}
                         scroll={false}
+                        prefetch={false}
                       >
                         {col.label}
                         <SortMark active={active} dir={active && order ? order.dir : nextDir} />
@@ -227,7 +228,7 @@ export default async function BugsPage({
                   <tr key={b.id}>
                     <td className="bb-nowrap">
                       <HoverTip text={b.public_id}>
-                        <Link href={bugHref(b.id, listQuery)} className="bb-bug-id">
+                        <Link href={bugHref(b.id, listQuery)} className="bb-bug-id" prefetch={false}>
                           {b.public_id}
                         </Link>
                       </HoverTip>
@@ -237,7 +238,7 @@ export default async function BugsPage({
                     </td>
                     <td className="bb-title-cell">
                       <HoverTip text={b.title}>
-                        <Link href={bugHref(b.id, listQuery)}>{b.title}</Link>
+                        <Link href={bugHref(b.id, listQuery)} prefetch={false}>{b.title}</Link>
                       </HoverTip>
                     </td>
                     <td>

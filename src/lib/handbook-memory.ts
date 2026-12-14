@@ -2,6 +2,7 @@ import { shanghaiDateKey } from "./time";
 
 export const CONFIRMED_HEADING = "## 已确认的做法";
 export const RELEASED_HEADING = "## 已发布";
+export const DECISION_HEADING = "## 产品已经点过的";
 
 const SUMMARY_MAX = 160;
 
@@ -25,6 +26,17 @@ export function confirmedMemoryLine(input: {
   const behavior = markdownSection(input.note, "现在的表现").slice(0, SUMMARY_MAX);
   const head = `${date} ${input.publicId} ${title}`.trim();
   return behavior ? `${head}：${behavior}` : head;
+}
+
+export function decisionBoundaryLine(input: {
+  at: string;
+  publicId: string;
+  title: string;
+  conclusion: "accept" | "decline";
+}) {
+  const date = shanghaiDateKey(input.at) || input.at.slice(0, 10);
+  const verb = input.conclusion === "accept" ? "可以做" : "不做";
+  return `${date} ${input.publicId} ${verb} ${oneLine(input.title)}`.trim();
 }
 
 export function releasedMemoryLine(input: { at: string; publicId: string; title: string }) {
