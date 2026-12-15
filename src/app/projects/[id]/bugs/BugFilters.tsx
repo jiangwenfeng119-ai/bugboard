@@ -11,8 +11,8 @@ export function BugFilters({
   reporter,
   reporters,
   q,
-  sort,
-  dir,
+  sort: _sort,
+  dir: _dir,
 }: {
   projectId: number;
   status: string;
@@ -23,6 +23,8 @@ export function BugFilters({
   sort: string;
   dir: string;
 }) {
+  void _sort;
+  void _dir;
   const router = useRouter();
   const [query, setQuery] = useState(q);
 
@@ -36,10 +38,7 @@ export function BugFilters({
     if (p) sp.set("priority", p);
     if (r) sp.set("reporter", r);
     if (qq) sp.set("q", qq);
-    if (sort && dir) {
-      sp.set("sort", sort);
-      sp.set("dir", dir);
-    }
+    // 改筛选后回到默认排序（未结案在前 + 按更新由近到远），不把点过的列序带走。
     const qs = sp.toString();
     router.push(`/projects/${projectId}/bugs${qs ? `?${qs}` : ""}`);
   }

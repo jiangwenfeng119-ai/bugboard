@@ -1215,29 +1215,30 @@ describe("services integration", () => {
     expect(
       services.listProjectReporters(adminId, project.id).map((row) => row.reporter_label)
     ).toEqual(["张三", "李四"]);
+    // 无效 sort 键走 resolveBugSort 默认「更新」降序，仍先未结案。
     expect(titles(services.listBugs(adminId, project.id, { sort: "nope" }))).toEqual([
-      "已认可项",
-      "不属实项",
       "登录失败",
       "待发布项",
-      "文案错误",
       "界面错位",
+      "已认可项",
+      "不属实项",
+      "文案错误",
     ]);
     expect(
       titles(services.listBugs(adminId, project.id, { sort: "updated", dir: "desc" }))
-    ).toEqual(["已认可项", "不属实项", "登录失败", "待发布项", "文案错误", "界面错位"]);
+    ).toEqual(["登录失败", "待发布项", "界面错位", "已认可项", "不属实项", "文案错误"]);
     expect(
       titles(services.listBugs(adminId, project.id, { sort: "updated", dir: "asc" }))
-    ).toEqual(["界面错位", "文案错误", "待发布项", "登录失败", "不属实项", "已认可项"]);
+    ).toEqual(["界面错位", "待发布项", "登录失败", "文案错误", "不属实项", "已认可项"]);
     expect(
       titles(services.listBugs(adminId, project.id, { sort: "priority", dir: "asc" }))
-    ).toEqual(["登录失败", "文案错误", "已认可项", "不属实项", "待发布项", "界面错位"]);
+    ).toEqual(["登录失败", "待发布项", "界面错位", "文案错误", "已认可项", "不属实项"]);
     expect(
       titles(services.listBugs(adminId, project.id, { sort: "title", dir: "asc" }))
-    ).toEqual(["不属实项", "已认可项", "待发布项", "文案错误", "界面错位", "登录失败"]);
+    ).toEqual(["待发布项", "界面错位", "登录失败", "不属实项", "已认可项", "文案错误"]);
     expect(
       titles(services.listBugs(adminId, project.id, { sort: "reporter", dir: "asc" }))
-    ).toEqual(["界面错位", "文案错误", "不属实项", "登录失败", "已认可项", "待发布项"]);
+    ).toEqual(["界面错位", "登录失败", "待发布项", "文案错误", "不属实项", "已认可项"]);
     expect(
       titles(services.listBugs(adminId, project.id, { sort: "status", dir: "asc" }))
     ).toEqual(["界面错位", "登录失败", "待发布项", "文案错误", "已认可项", "不属实项"]);
@@ -1570,11 +1571,12 @@ describe("services integration", () => {
       sort: "product_review",
       dir: "asc",
     });
+    // 未结案在前：待确认 / 可以做 / 无标记；结案的「不做」在后。
     expect(sorted.map((row) => row.product_review_label)).toEqual([
       "待确认",
       "可以做",
-      "不做",
       null,
+      "不做",
     ]);
   });
 

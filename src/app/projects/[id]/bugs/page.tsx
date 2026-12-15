@@ -32,6 +32,19 @@ function defaultSortDir(key: BugSortKey): "asc" | "desc" {
   return key === "updated" || key === "created" || key === "id" ? "desc" : "asc";
 }
 
+function filterHref(
+  projectId: string,
+  filters: { status?: string; priority?: string; reporter?: string; q?: string }
+) {
+  const sp = new URLSearchParams();
+  if (filters.status) sp.set("status", filters.status);
+  if (filters.priority) sp.set("priority", filters.priority);
+  if (filters.reporter) sp.set("reporter", filters.reporter);
+  if (filters.q) sp.set("q", filters.q);
+  const qs = sp.toString();
+  return `/projects/${projectId}/bugs${qs ? `?${qs}` : ""}`;
+}
+
 function listHref(
   projectId: string,
   filters: { status?: string; priority?: string; reporter?: string; q?: string },
@@ -98,6 +111,9 @@ export default async function BugsPage({
   const sp = await searchParams;
   const explicitSort = (BUG_SORT_KEYS as readonly string[]).includes(sp.sort || "");
   const order = explicitSort ? resolveBugSort(sp.sort, sp.dir) : null;
+  // 默认：未结案在前 + 按更新由近到远。表头「更新」显示为当前排序。
+  const displayOrder = order ?? ({ sort: "updated" as BugSortKey, dir: "desc" as const });
+  const onDefaultSort = !order;
   const reporters = listProjectReporters(identity, Number(id));
   const bugs = listBugs(identity, Number(id), {
     status: sp.status as BugStatus | undefined,
@@ -179,25 +195,34 @@ export default async function BugsPage({
             <thead>
               <tr>
                 {COLUMNS.map((col) => {
-                  const active = order?.sort === col.key;
+                  const active = displayOrder.sort === col.key;
                   const nextDir =
-                    active && order
-                      ? order.dir === "asc"
+                    active
+                      ? displayOrder.dir === "asc"
                         ? "desc"
                         : "asc"
                       : defaultSortDir(col.key);
-                  const href = listHref(
-                    id,
-                    { status: sp.status, priority: sp.priority, reporter: sp.reporter, q: sp.q },
-                    col.key,
-                    nextDir
-                  );
+                  // 从「更新 · 由远到近」再点一次回到无 sort 参数的默认（重进/刷新也是这份默认）。
+                  const backToDefault =
+                    col.key === "updated" &&
+                    active &&
+                    displayOrder.dir === "asc" &&
+                    nextDir === "desc";
+                  const filters = {
+                    status: sp.status,
+                    priority: sp.priority,
+                    reporter: sp.reporter,
+                    q: sp.q,
+                  };
+                  const href = backToDefault
+                    ? filterHref(id, filters)
+                    : listHref(id, filters, col.key, nextDir);
                   return (
                     <th
                       key={col.key}
                       aria-sort={
-                        active && order
-                          ? order.dir === "asc"
+                        active
+                          ? displayOrder.dir === "asc"
                             ? "ascending"
                             : "descending"
                           : "none"
@@ -208,9 +233,14 @@ export default async function BugsPage({
                         className={active ? "bb-sort is-active" : "bb-sort"}
                         scroll={false}
                         prefetch={false}
+                        title={
+                          onDefaultSort && col.key === "updated"
+                            ? "默认：未结案在前，再按更新由近到远"
+                            : undefined
+                        }
                       >
                         {col.label}
-                        <SortMark active={active} dir={active && order ? order.dir : nextDir} />
+                        <SortMark active={active} dir={active ? displayOrder.dir : nextDir} />
                       </Link>
                     </th>
                   );

@@ -909,8 +909,8 @@ const BUG_ORDER_SQL: Record<BugSortKey, string> = {
   product_review: `CASE (${PRODUCT_REVIEW_LABEL_SQL})
     WHEN '${PRODUCT_REVIEW_LABEL.pending}' THEN 0
     WHEN '${PRODUCT_REVIEW_LABEL.accepted}' THEN 1
-    WHEN '${PRODUCT_REVIEW_LABEL.declined}' THEN 2
-    ELSE 3 END`,
+    WHEN '${PRODUCT_REVIEW_LABEL.declined}' THEN 3
+    ELSE 2 END`,
   reporter: `(${REPORTER_LABEL_SQL}) COLLATE NOCASE`,
   handler: `COALESCE(${HANDLER_LABEL_SQL}, '') COLLATE NOCASE`,
   created: "b.created_at",
@@ -1013,14 +1013,17 @@ export function listBugs(
     .all(...params) as BugListItem[];
 }
 
+const OPEN_FIRST_SQL =
+  "CASE WHEN b.status IN ('confirmed', 'acknowledged', 'invalid') THEN 1 ELSE 0 END ASC";
+
 function listBugOrderSql(sort?: string | null, dir?: string | null) {
+  // 未结案永远在已结案上面；默认再按更新时间由近到远。点表头换列时仍先未结案后结案。
   if (!sort) {
-    // Match STATUS_FILTER_GROUPS: in-flight first, terminal (confirmed / acknowledged / invalid) last.
-    return `CASE WHEN b.status IN ('confirmed', 'acknowledged', 'invalid') THEN 1 ELSE 0 END ASC, b.updated_at DESC, b.id DESC`;
+    return `${OPEN_FIRST_SQL}, b.updated_at DESC, b.id DESC`;
   }
   const order = resolveBugSort(sort, dir);
   const sqlDir = order.dir === "asc" ? "ASC" : "DESC";
-  return `${BUG_ORDER_SQL[order.sort]} ${sqlDir}, b.id ${sqlDir}`;
+  return `${OPEN_FIRST_SQL}, ${BUG_ORDER_SQL[order.sort]} ${sqlDir}, b.id ${sqlDir}`;
 }
 
 export function deleteBug(identity: Identity, bugId: number) {
