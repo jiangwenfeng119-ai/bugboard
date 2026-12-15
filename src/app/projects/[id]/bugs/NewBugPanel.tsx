@@ -19,6 +19,46 @@ import { PRIORITY_HINT, PRIORITY_LABEL, type Priority } from "@/lib/types";
 
 const PRIORITIES = Object.keys(PRIORITY_LABEL) as Priority[];
 
+function draftStorageKey(projectId: number) {
+  return `bb-new-bug-draft:${projectId}`;
+}
+
+type SavedBugDraft = {
+  title: string;
+  body: string;
+  priority: Priority;
+  materialNote: string;
+  quote: string;
+  steps: string[];
+  confidence: string;
+  openQuestion: string;
+};
+
+function readSavedDraft(projectId: number): SavedBugDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(draftStorageKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedBugDraft>;
+    if (!parsed || typeof parsed !== "object") return null;
+    const priority = PRIORITIES.includes(parsed.priority as Priority)
+      ? (parsed.priority as Priority)
+      : "p2";
+    return {
+      title: typeof parsed.title === "string" ? parsed.title : "",
+      body: typeof parsed.body === "string" ? parsed.body : BUG_BODY_TEMPLATE,
+      priority,
+      materialNote: typeof parsed.materialNote === "string" ? parsed.materialNote : "",
+      quote: typeof parsed.quote === "string" ? parsed.quote : "",
+      steps: Array.isArray(parsed.steps) ? parsed.steps.filter((s) => typeof s === "string") : [],
+      confidence: typeof parsed.confidence === "string" ? parsed.confidence : "",
+      openQuestion: typeof parsed.openQuestion === "string" ? parsed.openQuestion : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function NewBugPanel({
   projectId,
   repoUrl = "",
@@ -66,6 +106,45 @@ export function NewBugPanel({
     }
   }, []);
 
+  function applySavedDraft(draft: SavedBugDraft) {
+    setTitle(draft.title);
+    setBody(draft.body || BUG_BODY_TEMPLATE);
+    setPriority(draft.priority);
+    setMaterialNote(draft.materialNote);
+    setQuote(draft.quote);
+    setSteps(draft.steps);
+    setConfidence(draft.confidence);
+    setOpenQuestion(draft.openQuestion);
+  }
+
+  function persistDraft() {
+    if (typeof window === "undefined") return;
+    const empty =
+      !title.trim() &&
+      bugBodyUntouched(body) &&
+      !materialNote.trim() &&
+      !quote.trim() &&
+      !steps.length &&
+      !confidence.trim() &&
+      !openQuestion.trim() &&
+      priority === "p2";
+    if (empty) {
+      window.localStorage.removeItem(draftStorageKey(projectId));
+      return;
+    }
+    const payload: SavedBugDraft = {
+      title,
+      body,
+      priority,
+      materialNote,
+      quote,
+      steps,
+      confidence,
+      openQuestion,
+    };
+    window.localStorage.setItem(draftStorageKey(projectId), JSON.stringify(payload));
+  }
+
   function resetDraft() {
     setFiles((prev) => {
       for (const file of prev) {
@@ -84,6 +163,9 @@ export function NewBugPanel({
     setOpenQuestion("");
     setError("");
     setStepId(null);
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(draftStorageKey(projectId));
+    }
   }
 
   function addCapturedFile(file: File) {
@@ -116,9 +198,23 @@ export function NewBugPanel({
   }
 
   function closePanel() {
+    persistDraft();
     setOpen(false);
-    resetDraft();
+    setFiles((prev) => {
+      for (const file of prev) {
+        if (file.previewUrl) URL.revokeObjectURL(file.previewUrl);
+      }
+      return [];
+    });
+    setStrokes([]);
+    setError("");
     requestId.current = "";
+  }
+
+  function openPanel() {
+    const saved = readSavedDraft(projectId);
+    if (saved) applySavedDraft(saved);
+    setOpen(true);
   }
 
   function ensureRequestId() {
@@ -140,9 +236,16 @@ export function NewBugPanel({
       document.body.classList.remove("bb-sheet-open");
       window.removeEventListener("keydown", onKey);
     };
-    // closePanel only resets draft state; rebinding on every keystroke is unnecessary.
+    // closePanel closes the sheet; avoid rebinding Escape on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    persistDraft();
+    // 侧栏开着时把标题/描述等写进本机，关掉或刷新也能续上；附件仍只在当次会话。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, title, body, priority, materialNote, quote, steps, confidence, openQuestion, projectId]);
 
   function buildBugForm() {
     const form = new FormData();
@@ -370,7 +473,7 @@ export function NewBugPanel({
         className="bb-btn"
         onClick={() => {
           ensureRequestId();
-          setOpen(true);
+          openPanel();
         }}
       >
         新建报障

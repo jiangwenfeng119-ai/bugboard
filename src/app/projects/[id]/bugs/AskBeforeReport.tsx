@@ -4,13 +4,16 @@ import { useEffect, useId, useRef, useState } from "react";
 import { bugBodyUntouched } from "@/lib/bug-body";
 import {
   answerPieces,
+  ASK_SUMMARIZE_QUESTION,
   askContinueLabel,
   askEndLabel,
   askFillIsPrimary,
   askFillLabel,
   askShowsDraftHint,
+  askSummarizeLabel,
   explainAskFailure,
   fillBugDraft,
+  isAskSummarizeQuestion,
   judgmentLabel,
   type AskJudgment,
   type AskStatus,
@@ -152,7 +155,7 @@ export function AskBeforeReport({
         if (cancelled) return;
         if (res.ok && Array.isArray(data.runs) && data.runs.length) {
           setTurns(data.runs);
-          setHint("已恢复上次问答。可以继续提问，或点「明确了去报障」。");
+          setHint("已恢复上次问答。可继续提问、报障总结，或点「明确了去报障」。");
         }
       } catch {
         // 恢复失败就当新对话
@@ -341,7 +344,7 @@ export function AskBeforeReport({
   function fill(run: AskRun) {
     if (!onFill) return;
     const next = fillBugDraft({
-      question: run.question,
+      question: isAskSummarizeQuestion(run.question) ? "（报障总结）" : run.question,
       answer: run.answer,
       title,
       body,
@@ -356,8 +359,13 @@ export function AskBeforeReport({
   }
 
   function continueAsk() {
-    setHint("接着写下一问。查代码可能要一两分钟，关掉页面再打开也能续上同一段问答。");
+    setHint("接着写下一问。查代码可能要几分钟，关掉页面再打开也能续上同一段问答。");
     questionRef.current?.focus();
+  }
+
+  function summarizeAsk() {
+    setHint("正在根据整段问答整理报障建议。完成后可点「明确了去报障」写入下方，再自己提交。");
+    void ask(ASK_SUMMARIZE_QUESTION, false);
   }
 
   function endAsk() {
@@ -366,7 +374,7 @@ export function AskBeforeReport({
     setThreadId(id);
     setTurns([]);
     setQuestion("");
-    setHint("这段问答已结束。再提问会开一段新的。");
+    setHint("这段提问已结束。再提问会开一段新的。");
     setFormError("");
     speechBaseRef.current = "";
     speechPartialRef.current = "";
@@ -390,7 +398,9 @@ export function AskBeforeReport({
           <SectionTitle as="h3" id={labelId} icon={<IconMessage size={16} />}>
             问问项目助理
           </SectionTitle>
-          <p>先确认现在能不能做。只回答，不改代码，也不替你提交。没点提交报障前，不会进待产品经理确认。</p>
+          <p>
+            先确认现在能不能做。只回答、只读代码，不改功能，也不替你提交。答完可用继续提问、报障总结、明确了去报障或结束提问。没点提交报障前，不会进待产品经理确认。
+          </p>
         </div>
       )}
 
@@ -431,6 +441,16 @@ export function AskBeforeReport({
           <button type="button" className="bb-btn bb-btn-secondary" onClick={continueAsk} disabled={sending}>
             {askContinueLabel()}
           </button>
+          {latestDone && onFill ? (
+            <button
+              type="button"
+              className="bb-btn bb-btn-secondary"
+              onClick={summarizeAsk}
+              disabled={sending}
+            >
+              {askSummarizeLabel()}
+            </button>
+          ) : null}
           {latestDone && onFill ? (
             <button
               type="button"
@@ -527,7 +547,7 @@ export function AskBeforeReport({
           <p id={hearing ? `${labelId}-hearing` : undefined} className="bb-field-hint">
             {hearing
               ? "正在听。说完后点「停止听写」或「提问」。"
-              : "Enter 发送，Shift+Enter 换行。查代码可能要几分钟；关掉再开还能续上。最多贴 4 张截图。"}
+              : "Enter 发送，Shift+Enter 换行。查代码可能要几分钟；关掉再开，问答和草稿都能续上。最多贴 4 张截图。"}
           </p>
         </div>
       </div>
@@ -584,10 +604,18 @@ function AskTurn({
         </div>
       ) : null}
       {turn.status === "streaming" && canFile ? (
-        <p className="bb-ask-status">答完后可用「继续提问」「明确了去报障」或「结束问答」。</p>
+        <p className="bb-ask-status">答完后可用「继续提问」「报障总结」「明确了去报障」或「结束提问」。</p>
       ) : null}
-      {turn.status === "done" && canFile && askShowsDraftHint(turn.judgment) ? (
-        <p className="bb-ask-status">点「明确了去报障」写入下方表单，不直接提交；改完后再自己点提交报障。</p>
+      {turn.status === "done" && canFile && isAskSummarizeQuestion(turn.question) ? (
+        <p className="bb-ask-status">总结已出。点「明确了去报障」写入下方表单，不直接提交；改完后再自己点提交报障。</p>
+      ) : null}
+      {turn.status === "done" &&
+      canFile &&
+      !isAskSummarizeQuestion(turn.question) &&
+      askShowsDraftHint(turn.judgment) ? (
+        <p className="bb-ask-status">
+          可先点「报障总结」整理整段问答，再点「明确了去报障」写入下方；也可直接写入。都不直接提交。
+        </p>
       ) : null}
     </article>
   );

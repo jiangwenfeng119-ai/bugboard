@@ -354,7 +354,7 @@ describe("ask runner", () => {
     expect(args).toContain("--workspace");
     expect(args[args.indexOf("--workspace") + 1]).toBe(cwd);
     expect(args).not.toContain("--force");
-    expect(args.join("\n")).toContain("问答镜像");
+    expect(args.join("\n")).toContain("共用同一套检出与分支");
     expect(events.some((event) => event.kind === "status" && event.text === "正在对照项目代码")).toBe(true);
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(real, { recursive: true, force: true });

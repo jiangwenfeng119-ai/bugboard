@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   askCallbackUrl,
   answerPieces,
+  ASK_SUMMARIZE_QUESTION,
+  askEndLabel,
   askFillLabel,
+  askSummarizeLabel,
+  isAskSummarizeQuestion,
   judgmentLabel,
   explainAskFailure,
   wakeFailureText,
@@ -216,6 +220,21 @@ describe("ask core", () => {
     expect(askFillLabel("declined")).toBe("仍要去报障");
     expect(askFillLabel("exists")).toBe("仍要去报障");
     expect(askFillLabel("file")).toBe("明确了去报障");
+    expect(askSummarizeLabel()).toBe("报障总结");
+    expect(askEndLabel()).toBe("结束提问");
+    expect(isAskSummarizeQuestion(ASK_SUMMARIZE_QUESTION)).toBe(true);
+    expect(isAskSummarizeQuestion("积分入口在哪")).toBe(false);
+    const summarizePrompt = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "",
+      notes: "",
+      question: ASK_SUMMARIZE_QUESTION,
+    });
+    expect(summarizePrompt).toContain("报障总结");
+    expect(summarizePrompt).toContain("整理成可直接填进报障的格式化建议");
+    expect(summarizePrompt).toContain("和开发、修复、发布同一套检出与分支");
     const title = "标".repeat(90);
     const note = "说".repeat(210);
     const prompt = buildAskPrompt({

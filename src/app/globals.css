@@ -7447,9 +7447,14 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
 
 .bb-ask-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
   margin-top: 0.55rem;
+}
+
+.bb-ask-thread-actions {
+  padding-top: 0.15rem;
 }
 
 .bb-ask-actions .bb-field-hint {

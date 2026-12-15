@@ -619,7 +619,7 @@ describe("ask protocol", () => {
       imagePaths: [".ask-inbox/a.png"],
       imagesOmitted: true,
     });
-    expect(brief).toContain("问答镜像");
+    expect(brief).toContain("共用同一套检出与分支");
     expect(brief).toContain("日志检索");
     expect(brief).toContain("判断：没有把握");
     expect(brief).toContain("页面「考勤打卡」");

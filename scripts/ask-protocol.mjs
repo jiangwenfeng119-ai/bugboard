@@ -404,7 +404,7 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
   const lines = [
     String(prompt || "").trimEnd(),
     "",
-    "这次只读当前工作区。它是问答镜像，不是开发目录。不要改文件，不要提交。",
+    "这次只读当前工作区。它与开发、修复、发布共用同一套检出与分支；你只读，不要改文件，不要提交。",
     "先看附上的图片，再看相关页面的代码。按下面的确认规则作答。查表结果只供对照，以代码和图片为准。",
   ];
   if (asksExistence(question)) {
