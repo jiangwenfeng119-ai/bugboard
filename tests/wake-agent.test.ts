@@ -7,6 +7,7 @@ import {
   assertWorkdir,
   buildLaunchArgv,
   createWakeServer,
+  immediateReleasePrompt,
   interpretOptimizeGit,
   optimizeWorkdir,
   revertGitArgs,
@@ -236,6 +237,14 @@ describe("wake agent launch", () => {
     expect(res.status).toBe(202);
     expect(payload.spawned).toBe(true);
     expect(spawned).toEqual(["release-runner"]);
+  });
+
+  it("builds an immediate-release prompt for the publish agent", () => {
+    const text = immediateReleasePrompt({ code: "BUGBOARD", name: "Bugboard" });
+    expect(text).toContain("立即发布");
+    expect(text).toContain("BUGBOARD");
+    expect(text).toContain("list_pending_release");
+    expect(text).toContain("不要调用 run_release");
   });
 
   it("reuses a saved session id for the same bug", () => {

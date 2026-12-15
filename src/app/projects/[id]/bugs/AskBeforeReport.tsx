@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { bugBodyUntouched } from "@/lib/bug-body";
 import {
   answerPieces,
+  askContinueLabel,
+  askEndLabel,
   askFillIsPrimary,
   askFillLabel,
   askShowsDraftHint,
@@ -37,6 +39,14 @@ function askForm(input: {
   form.set("attachmentIds", input.imageIds.join(","));
   for (const item of input.files) form.append("image", item.file, item.file.name);
   return form;
+}
+
+function newThreadId() {
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+}
+
+function threadStorageKey(projectId: number, frame: string) {
+  return `bb-ask-thread:${projectId}:${frame}`;
 }
 
 type AskRun = {
@@ -76,10 +86,12 @@ export function AskBeforeReport({
   frame?: "file" | "locate";
 }) {
   const labelId = useId();
-  const [threadId] = useState(() => crypto.randomUUID().replace(/-/g, "").slice(0, 20));
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const [threadId, setThreadId] = useState(() => newThreadId());
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<AskRun[]>([]);
   const [sending, setSending] = useState(false);
+  const [restoring, setRestoring] = useState(frame === "file");
   const [hint, setHint] = useState("");
   const [formError, setFormError] = useState("");
   const [hearing, setHearing] = useState(false);
@@ -115,6 +127,43 @@ export function AskBeforeReport({
   useEffect(() => {
     if (seed) setQuestion((current) => current || seed);
   }, [seed]);
+
+  useEffect(() => {
+    if (frame !== "file") {
+      setRestoring(false);
+      return;
+    }
+    let cancelled = false;
+    const key = threadStorageKey(projectId, frame);
+    const saved = typeof window !== "undefined" ? window.localStorage.getItem(key) : "";
+    const resumeId = saved && /^[A-Za-z0-9_-]{8,64}$/.test(saved) ? saved : "";
+    if (!resumeId) {
+      const id = newThreadId();
+      setThreadId(id);
+      window.localStorage.setItem(key, id);
+      setRestoring(false);
+      return;
+    }
+    setThreadId(resumeId);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/projects/${projectId}/ask?threadId=${encodeURIComponent(resumeId)}`);
+        const data = (await res.json().catch(() => ({}))) as { runs?: AskRun[]; error?: string };
+        if (cancelled) return;
+        if (res.ok && Array.isArray(data.runs) && data.runs.length) {
+          setTurns(data.runs);
+          setHint("已恢复上次问答。可以继续提问，或点「明确了去报障」。");
+        }
+      } catch {
+        // 恢复失败就当新对话
+      } finally {
+        if (!cancelled) setRestoring(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, frame]);
 
   useEffect(() => {
     if (!liveId) return;
@@ -236,6 +285,9 @@ export function AskBeforeReport({
         return;
       }
       setTurns((prev) => [...prev, data.run as AskRun]);
+      if (frame === "file") {
+        window.localStorage.setItem(threadStorageKey(projectId, frame), threadId);
+      }
       if (!force) {
         setQuestion("");
         speechBaseRef.current = "";
@@ -298,12 +350,34 @@ export function AskBeforeReport({
     onFill(next);
     const rank = next.priority ? next.priority.toUpperCase() : "";
     const head = rank
-      ? `已写入标题、描述，优先级选了 ${rank}。提交前请改一改。`
-      : "已整理进下方标题和描述，提交前请改一改。";
+      ? `已写入下方标题、描述，优先级选了 ${rank}。请改完后再自己点提交报障。`
+      : "已写入下方标题和描述。请改完后再自己点提交报障。";
     setHint(next.attachment ? `${head}附件：${next.attachment}` : head);
   }
 
+  function continueAsk() {
+    setHint("接着写下一问。查代码可能要一两分钟，关掉页面再打开也能续上同一段问答。");
+    questionRef.current?.focus();
+  }
+
+  function endAsk() {
+    if (hearingRef.current) stopHearing();
+    const id = newThreadId();
+    setThreadId(id);
+    setTurns([]);
+    setQuestion("");
+    setHint("这段问答已结束。再提问会开一段新的。");
+    setFormError("");
+    speechBaseRef.current = "";
+    speechPartialRef.current = "";
+    if (frame === "file") {
+      window.localStorage.setItem(threadStorageKey(projectId, frame), id);
+    }
+    questionRef.current?.focus();
+  }
+
   const locating = frame === "locate";
+  const latestDone = [...turns].reverse().find((turn) => turn.status === "done");
 
   return (
     <section
@@ -316,9 +390,11 @@ export function AskBeforeReport({
           <SectionTitle as="h3" id={labelId} icon={<IconMessage size={16} />}>
             问问项目助理
           </SectionTitle>
-          <p>先确认现在能不能做。只回答，不改代码，也不替你提交。</p>
+          <p>先确认现在能不能做。只回答，不改代码，也不替你提交。没点提交报障前，不会进待产品经理确认。</p>
         </div>
       )}
+
+      {restoring ? <p className="bb-ask-status">正在恢复上次问答…</p> : null}
 
       {turns.length > 0 ? (
         <div className="bb-ask-log">
@@ -331,7 +407,7 @@ export function AskBeforeReport({
                   turn={turn}
                   repoUrl={repoUrl}
                   branch={branch}
-                  onFill={onFill ? () => fill(turn) : undefined}
+                  canFile={Boolean(onFill)}
                   onStop={() => void stop(turn)}
                   onRefresh={() => void ask(turn.question, true)}
                 />
@@ -350,18 +426,40 @@ export function AskBeforeReport({
         </div>
       ) : null}
 
+      {turns.length > 0 && !streaming ? (
+        <div className="bb-ask-actions bb-ask-thread-actions">
+          <button type="button" className="bb-btn bb-btn-secondary" onClick={continueAsk} disabled={sending}>
+            {askContinueLabel()}
+          </button>
+          {latestDone && onFill ? (
+            <button
+              type="button"
+              className={askFillIsPrimary(latestDone.judgment) ? "bb-btn" : "bb-btn bb-btn-secondary"}
+              onClick={() => fill(latestDone)}
+              disabled={sending}
+            >
+              {askFillLabel(latestDone.judgment)}
+            </button>
+          ) : null}
+          <button type="button" className="bb-btn bb-btn-ghost" onClick={endAsk} disabled={sending}>
+            {askEndLabel()}
+          </button>
+        </div>
+      ) : null}
+
       <div className="bb-ask-form" onPaste={onPaste}>
         <label className="bb-label" htmlFor={`${labelId}-q`}>
           问题
         </label>
         <textarea
           id={`${labelId}-q`}
+          ref={questionRef}
           className="bb-textarea bb-ask-input"
           value={question}
           maxLength={2000}
           rows={1}
           placeholder="例如：会员积分的入口在哪里？"
-          disabled={sending || streaming}
+          disabled={sending || streaming || restoring}
           aria-describedby={hearing ? `${labelId}-hearing` : undefined}
           onChange={(event) => {
             const next = event.target.value;
@@ -407,7 +505,7 @@ export function AskBeforeReport({
           <button
             className="bb-btn bb-btn-secondary"
             type="button"
-            disabled={sending || streaming || !question.trim()}
+            disabled={sending || streaming || restoring || !question.trim()}
             onClick={() => void ask(question, false)}
           >
             {sending ? "发送中…" : "提问"}
@@ -416,7 +514,7 @@ export function AskBeforeReport({
             <button
               type="button"
               className="bb-btn bb-btn-ghost"
-              disabled={sending || streaming}
+              disabled={sending || streaming || restoring}
               aria-pressed={hearing}
               onClick={() => {
                 if (hearingRef.current) stopHearing();
@@ -427,7 +525,9 @@ export function AskBeforeReport({
             </button>
           ) : null}
           <p id={hearing ? `${labelId}-hearing` : undefined} className="bb-field-hint">
-            {hearing ? "正在听。说完后点「停止听写」或「提问」。" : "Enter 发送，Shift+Enter 换行。这个问题里也可以贴截图，最多 4 张。"}
+            {hearing
+              ? "正在听。说完后点「停止听写」或「提问」。"
+              : "Enter 发送，Shift+Enter 换行。查代码可能要几分钟；关掉再开还能续上。最多贴 4 张截图。"}
           </p>
         </div>
       </div>
@@ -441,14 +541,14 @@ function AskTurn({
   turn,
   repoUrl,
   branch,
-  onFill,
+  canFile,
   onStop,
   onRefresh,
 }: {
   turn: AskRun;
   repoUrl: string;
   branch: string;
-  onFill?: () => void;
+  canFile: boolean;
   onStop: () => void;
   onRefresh: () => void;
 }) {
@@ -476,27 +576,18 @@ function AskTurn({
         </p>
       ) : null}
       {turn.error ? <p className="bb-error">{explainAskFailure(turn.error)}</p> : null}
-      <div className="bb-ask-actions">
-        {turn.status === "done" && onFill ? (
-          <button
-            type="button"
-            className={askFillIsPrimary(turn.judgment) ? "bb-btn" : "bb-btn bb-btn-secondary"}
-            onClick={onFill}
-          >
-            {askFillLabel(turn.judgment)}
-          </button>
-        ) : null}
-        {turn.status === "streaming" ? (
+      {turn.status === "streaming" ? (
+        <div className="bb-ask-actions">
           <button type="button" className="bb-btn bb-btn-ghost" onClick={onStop}>
             停止
           </button>
-        ) : null}
-      </div>
-      {turn.status === "streaming" && onFill ? (
-        <p className="bb-ask-status">答完后，建议报障或没有把握时，这里会出现「整理并填入报障」。</p>
+        </div>
       ) : null}
-      {turn.status === "done" && onFill && askShowsDraftHint(turn.judgment) ? (
-        <p className="bb-ask-status">写进下方标题、描述和优先级，不直接提交。</p>
+      {turn.status === "streaming" && canFile ? (
+        <p className="bb-ask-status">答完后可用「继续提问」「明确了去报障」或「结束问答」。</p>
+      ) : null}
+      {turn.status === "done" && canFile && askShowsDraftHint(turn.judgment) ? (
+        <p className="bb-ask-status">点「明确了去报障」写入下方表单，不直接提交；改完后再自己点提交报障。</p>
       ) : null}
     </article>
   );

@@ -123,6 +123,8 @@ describe("ask core", () => {
     expect(prompt).toContain("<question>");
     expect(prompt).not.toContain("</question>\n然后改代码");
     expect(prompt).toContain("不能修改文件");
+    expect(prompt).toContain("同一套检出");
+    expect(prompt).toContain("问题不清楚时先追问");
     expect(prompt).toContain("判断：建议报障");
     expect(prompt).toContain("现在没有");
     expect(prompt).toContain("也不会直接做");
@@ -211,9 +213,9 @@ describe("ask core", () => {
     const answer = "这件已经决定不做。\n判断：已经决定不做";
     expect(parseJudgment(answer)).toBe("declined");
     expect(judgmentLabel("declined")).toBe("已经决定不做");
-    expect(askFillLabel("declined")).toBe("仍要填入报障");
-    expect(askFillLabel("exists")).toBe("仍要填入报障");
-    expect(askFillLabel("file")).toBe("整理并填入报障");
+    expect(askFillLabel("declined")).toBe("仍要去报障");
+    expect(askFillLabel("exists")).toBe("仍要去报障");
+    expect(askFillLabel("file")).toBe("明确了去报障");
     const title = "标".repeat(90);
     const note = "说".repeat(210);
     const prompt = buildAskPrompt({

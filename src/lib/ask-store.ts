@@ -574,3 +574,20 @@ export function listAskGaps(identity: Identity, projectId: number) {
     )
     .all(projectId, since) as { question: string; count: number }[];
 }
+
+/** 同一提问线程里、当前账号自己的问答，按时间从早到晚，便于关掉页面后继续。 */
+export function listAskThread(identity: Identity, projectId: number, threadIdRaw: string) {
+  if (!canAccessProject(identity, projectId)) throw new Error("无权访问该项目");
+  const threadId = assertThreadId(threadIdRaw);
+  const actor = actorFromIdentity(identity);
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM ask_runs
+       WHERE project_id = ? AND thread_id = ? AND actor_type = ? AND actor_id = ?
+         AND status IN ('streaming', 'done', 'failed')
+       ORDER BY id ASC
+       LIMIT 40`
+    )
+    .all(projectId, threadId, actor.actorType, actor.actorId) as AskRow[];
+  return rows.map(toPublicAsk);
+}

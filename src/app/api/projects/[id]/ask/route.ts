@@ -1,9 +1,25 @@
 import { NextRequest } from "next/server";
 import { askCallbackUrl } from "@/lib/ask-core";
-import { startAsk } from "@/lib/ask-store";
+import { listAskThread, startAsk } from "@/lib/ask-store";
 import { error, json, withAuth } from "@/lib/http";
 
 export const runtime = "nodejs";
+
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  return withAuth(req, async (identity) => {
+    const { id } = await ctx.params;
+    const projectId = Number(id);
+    if (!Number.isInteger(projectId) || projectId <= 0) return error("项目不存在", 404);
+    const threadId = req.nextUrl.searchParams.get("threadId") || "";
+    if (!threadId.trim()) return error("请带上这次问答编号");
+    try {
+      const runs = listAskThread(identity, projectId, threadId);
+      return json({ runs, threadId });
+    } catch (err) {
+      return error(err instanceof Error ? err.message : "读不到这次问答", 400);
+    }
+  });
+}
 
 async function readAskRequest(req: NextRequest) {
   const type = req.headers.get("content-type") || "";

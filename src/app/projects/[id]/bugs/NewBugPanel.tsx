@@ -247,7 +247,9 @@ export function NewBugPanel({
               if (next.priority) setPriority(next.priority);
               setMaterialNote(next.attachment || "");
               requestAnimationFrame(() => {
-                document.getElementById(`${titleId}-title`)?.focus();
+                const field = document.getElementById(`${titleId}-title`);
+                field?.scrollIntoView({ block: "nearest" });
+                field?.focus();
               });
             }}
           />

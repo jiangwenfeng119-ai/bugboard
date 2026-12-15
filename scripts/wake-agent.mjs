@@ -413,7 +413,15 @@ export function createWakeServer(config) {
     if (payload.event === "release.queued") {
       try {
         if (typeof config.spawnRelease === "function") config.spawnRelease(payload);
-        else spawnReleaseRunner();
+        else {
+          // 本机 runner 领队列表并部署；同时叫醒发布 Agent 做复核（需要拦住时 release_hold）。
+          spawnReleaseRunner();
+          void Promise.resolve()
+            .then(() => spawnImmediateReleaseAgent(config, payload))
+            .catch((error) => {
+              console.error(error instanceof Error ? error.message : error);
+            });
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "没有拉起发布任务";
         send(res, 500, { error: message });
@@ -741,6 +749,48 @@ export function spawnReleaseRunner() {
     env: process.env,
   });
   child.unref();
+}
+
+export function immediateReleasePrompt(project) {
+  const code = String(project?.code || "").trim() || "项目";
+  const name = String(project?.name || "").trim() || code;
+  return [
+    `你是 Bugboard 的发布 Agent。项目「${name}」（${code}）刚在变更页点了「立即发布」。`,
+    "本机发布任务已入队并会执行部署。请立刻复核该项目待发布改动（MCP list_pending_release）。",
+    "测试或断言还能补上时调用 release_hold；必须撤回时用 git revert，再 release_return。",
+    "不要调用 run_release、confirm_fix、start_fix、submit_fix、withdraw_fix。",
+    "部署由本机发布任务完成时，不要重复 mark_released；若发布任务失败且你确认已上线，再用 mark_released 收尾。",
+    "和问答、修复用同一套项目检出与分支；不要为了问答另拷 worktree。",
+    "只处理这一个项目。做完用中文简短说明结果。",
+  ].join("\n");
+}
+
+/** 变更页「立即发布」时拉起发布 Agent（与本机 release-runner 并行；部署仍以 runner 为准）。 */
+export function spawnImmediateReleaseAgent(config, payload) {
+  const code = String(payload?.project?.code || "");
+  const configured = config.projects?.[code] || config.projects?.[String(payload?.project?.id || "")] || config.cwd;
+  const cwd = assertWorkdir(configured, code);
+  fs.mkdirSync(config.runDir, { recursive: true });
+  const prompt = immediateReleasePrompt(payload?.project || {});
+  const args = buildLaunchArgv({
+    agent: config.agent === "zcode" ? "zcode" : "cursor",
+    argv: config.argv,
+    applyEdits: true,
+    vars: {
+      prompt,
+      cwd,
+      bugId: "",
+      publicId: "",
+      projectCode: code,
+      session: "",
+    },
+    sessionId: "",
+  });
+  const logName = `release-${code || "project"}-${payload?.dispatchId || "na"}`.replace(/[^\w.-]+/g, "_");
+  return startAgent(args[0], args.slice(1), cwd, path.join(config.runDir, `${logName}.json`)).then((pid) => {
+    console.log(`已拉起发布 Agent ${args[0]} pid=${pid} ${code} cwd=${cwd}`);
+    return pid;
+  });
 }
 
 function main() {

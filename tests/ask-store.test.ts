@@ -272,4 +272,35 @@ describe("ask store", () => {
     const gaps = listAskGaps(admin, projectId);
     expect(gaps[0]).toMatchObject({ question: "有导出工资条吗", count: 1 });
   });
+
+  it("lists the same thread so a closed page can resume", async () => {
+    const { startAsk, acceptAskCallback, listAskThread, setAskFetchForTests } = await import("../src/lib/ask-store");
+    const projectId = await seed();
+    setAskFetchForTests(async () => new Response(JSON.stringify({ ok: true }), { status: 202 }));
+    const first = await startAsk(
+      admin,
+      projectId,
+      { question: "第一问", threadId: "threadask41" },
+      "http://127.0.0.1:3080/api/ask/callback"
+    );
+    const done = JSON.stringify({
+      runId: first.id,
+      seq: 1,
+      kind: "done",
+      mirrorSha: "abc1234",
+      text: "现在可以这样做：\n侧边栏\n判断：已经有了",
+      sessionId: "sess_41",
+    });
+    acceptAskCallback(done, sign("whsec_test", done));
+    const second = await startAsk(
+      admin,
+      projectId,
+      { question: "第二问", threadId: "threadask41" },
+      "http://127.0.0.1:3080/api/ask/callback"
+    );
+    const runs = listAskThread(admin, projectId, "threadask41");
+    expect(runs.map((run) => run.id)).toEqual([first.id, second.id]);
+    expect(runs[0]?.question).toBe("第一问");
+    expect(runs[1]?.question).toBe("第二问");
+  });
 });
