@@ -155,7 +155,14 @@ export function AskBeforeReport({
         if (cancelled) return;
         if (res.ok && Array.isArray(data.runs) && data.runs.length) {
           setTurns(data.runs);
-          setHint("已恢复上次问答。可继续提问、报障总结，或点「明确了去报障」。");
+          const last = data.runs[data.runs.length - 1];
+          if (last?.status === "streaming") {
+            setHint("上次提问还在对照代码，可先去做别的；答完会留在这里，再打开就能看。");
+          } else if (last?.status === "done") {
+            setHint("已恢复上次问答（含你离开期间答完的内容）。可继续提问、报障总结，或点「明确了去报障」。");
+          } else {
+            setHint("已恢复上次问答。可继续提问、报障总结，或点「明确了去报障」。");
+          }
         }
       } catch {
         // 恢复失败就当新对话

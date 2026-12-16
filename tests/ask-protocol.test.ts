@@ -24,6 +24,7 @@ import {
   screenLines,
   withFilingAdvice,
   asksBehaviorConfirm,
+  asksExplanation,
 } from "../scripts/ask-protocol.mjs";
 
 describe("ask protocol", () => {
@@ -893,6 +894,48 @@ describe("ask protocol", () => {
     expect(hopeAnswer.startsWith("现在没有。这是新功能")).toBe(true);
     expect(hopeAnswer).toContain("判断：建议报障");
     expect(hopeAnswer).not.toContain("这需要报障");
+  });
+
+  it("explains what a feature is for instead of drafting a bug", () => {
+    const question = "AI配置-通用智能体配置-定时任务 这个功能是干什么的";
+    expect(asksExplanation(question)).toBe(true);
+    expect(looksLikeDefect(question)).toBe(false);
+    expect(chooseAskPath({ question })).toBe("deep");
+    const answer = draftAskAnswer({
+      question,
+      documents: "",
+      hits: [],
+      excerpts: "- **通用智能体配置**（`/ai/agent-config`）：配置通用智能体与定时任务",
+    });
+    expect(answer).not.toContain("这需要报障");
+    expect(answer).not.toContain("这是现有功能坏了");
+    expect(answer).not.toMatch(/标题[:：]/);
+    expect(answer).not.toMatch(/判断：建议报障\s*$/);
+    expect(answer).toContain("做什么用");
+    expect(answer).toMatch(/判断：没有把握\s*$/);
+
+    const misfiled = withFilingAdvice(
+      question,
+      [
+        "这是现有功能坏了。请写清：在通用智能体配置做了什么、实际怎样。",
+        "应用里能看到「通用智能体配置」。",
+        "",
+        "标题：AI配置-通用智能体配置-定时任务 这个功能是干什么的",
+        "描述：",
+        "## 环境",
+        "通用智能体配置",
+        "优先级：P2（功能能进，但结果和现在的做法不一致）",
+        "判断：建议报障",
+      ].join("\n"),
+    );
+    expect(misfiled).not.toContain("这是现有功能坏了");
+    expect(misfiled).not.toMatch(/标题[:：]/);
+    expect(misfiled).toContain("做什么用");
+    expect(misfiled).toMatch(/判断：没有把握\s*$/);
+
+    const brief = appendDeepBrief({ prompt: `<question>\n${question}\n</question>`, tableAnswer: answer });
+    expect(brief).toContain("是干什么的");
+    expect(brief).toContain("不要生成报障标题");
   });
 
   it("drops an answer that only repeats the ask prompt", () => {
