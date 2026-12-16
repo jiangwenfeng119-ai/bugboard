@@ -205,7 +205,9 @@ describe("agent prompts", () => {
     expect(RELEASE_AGENT_PROMPT).toContain("前 8 位");
     expect(RELEASE_AGENT_PROMPT).toContain("同一条发布命令再跑一次");
     expect(RELEASE_AGENT_PROMPT).toContain("不提交、不 stash、不 reset");
-    expect(RELEASE_AGENT_PROMPT).toContain("release-worktrees");
+    expect(RELEASE_AGENT_PROMPT).toContain("临时干净检出");
+    expect(RELEASE_AGENT_PROMPT).toContain("用完就删掉");
+    expect(RELEASE_AGENT_PROMPT).toContain("不另开开发分支");
     expect(RELEASE_AGENT_PROMPT).toContain("已发布");
     expect(RELEASE_AGENT_PROMPT).toContain("旧测试还在用改之前的做法");
     expect(RELEASE_AGENT_PROMPT).toContain("不要为此撤回");

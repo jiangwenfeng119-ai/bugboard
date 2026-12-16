@@ -11,6 +11,7 @@ import {
 import { CaptureTools } from "@/components/CaptureTools";
 import { IconTicket } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
+import { notifyActionInboxChanged } from "@/lib/action-inbox-refresh";
 import { BUG_BODY_TEMPLATE, bugBodyUntouched } from "@/lib/bug-body";
 import { TEST_BUG_PREFILL_KEY, type TestBugPrefill } from "@/lib/test-handbook-prefill";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "@/lib/limits";
@@ -34,39 +35,20 @@ type SavedBugDraft = {
   openQuestion: string;
 };
 
-function readSavedDraft(projectId: number): SavedBugDraft | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(draftStorageKey(projectId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SavedBugDraft>;
-    if (!parsed || typeof parsed !== "object") return null;
-    const priority = PRIORITIES.includes(parsed.priority as Priority)
-      ? (parsed.priority as Priority)
-      : "p2";
-    return {
-      title: typeof parsed.title === "string" ? parsed.title : "",
-      body: typeof parsed.body === "string" ? parsed.body : BUG_BODY_TEMPLATE,
-      priority,
-      materialNote: typeof parsed.materialNote === "string" ? parsed.materialNote : "",
-      quote: typeof parsed.quote === "string" ? parsed.quote : "",
-      steps: Array.isArray(parsed.steps) ? parsed.steps.filter((s) => typeof s === "string") : [],
-      confidence: typeof parsed.confidence === "string" ? parsed.confidence : "",
-      openQuestion: typeof parsed.openQuestion === "string" ? parsed.openQuestion : "",
-    };
-  } catch {
-    return null;
-  }
+function newThreadId() {
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 }
 
 export function NewBugPanel({
   projectId,
   repoUrl = "",
   branch = "",
+  initialDraftId = null,
 }: {
   projectId: number;
   repoUrl?: string;
   branch?: string;
+  initialDraftId?: number | null;
 }) {
   const router = useRouter();
   const titleId = useId();
@@ -86,7 +68,15 @@ export function NewBugPanel({
   const [stepId, setStepId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [threadId, setThreadId] = useState("");
+  const [unsentQuestion, setUnsentQuestion] = useState("");
+  const [asked, setAsked] = useState(false);
   const requestId = useRef("");
+  const loadedDraft = useRef<number | null>(null);
+  const ignoreInitial = useRef(false);
+  const draftIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -105,17 +95,6 @@ export function NewBugPanel({
       // 坏掉的预填直接丢掉，仍从空白新建报障开始。
     }
   }, []);
-
-  function applySavedDraft(draft: SavedBugDraft) {
-    setTitle(draft.title);
-    setBody(draft.body || BUG_BODY_TEMPLATE);
-    setPriority(draft.priority);
-    setMaterialNote(draft.materialNote);
-    setQuote(draft.quote);
-    setSteps(draft.steps);
-    setConfidence(draft.confidence);
-    setOpenQuestion(draft.openQuestion);
-  }
 
   function persistDraft() {
     if (typeof window === "undefined") return;
@@ -212,9 +191,24 @@ export function NewBugPanel({
   }
 
   function openPanel() {
-    const saved = readSavedDraft(projectId);
-    if (saved) applySavedDraft(saved);
+    ignoreInitial.current = true;
+    loadedDraft.current = null;
+    draftIdRef.current = null;
+    setDraftId(null);
+    setThreadId(newThreadId());
+    setUnsentQuestion("");
+    setAsked(false);
+    setTitle("");
+    setBody(BUG_BODY_TEMPLATE);
+    setPriority("p2");
+    setMaterialNote("");
+    setQuote("");
+    setSteps([]);
+    setConfidence("");
+    setOpenQuestion("");
+    setError("");
     setOpen(true);
+    router.replace(`/projects/${projectId}/work`);
   }
 
   function ensureRequestId() {
@@ -247,12 +241,120 @@ export function NewBugPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, title, body, priority, materialNote, quote, steps, confidence, openQuestion, projectId]);
 
+  useEffect(() => {
+    if (!initialDraftId || ignoreInitial.current || loadedDraft.current === initialDraftId) return;
+    let cancelled = false;
+    loadedDraft.current = initialDraftId;
+    void (async () => {
+      const res = await fetch(`/api/projects/${projectId}/ask-drafts/${initialDraftId}`);
+      const data = (await res.json().catch(() => ({}))) as {
+        draft?: {
+          id: number;
+          threadId: string;
+          title: string;
+          body: string;
+          priority: Priority;
+          unsentQuestion: string;
+          status: string;
+        };
+      };
+      if (cancelled || !res.ok || !data.draft || data.draft.status !== "open") return;
+      draftIdRef.current = data.draft.id;
+      setDraftId(data.draft.id);
+      setThreadId(data.draft.threadId);
+      setTitle(data.draft.title);
+      setBody(data.draft.body || BUG_BODY_TEMPLATE);
+      setPriority(data.draft.priority);
+      setUnsentQuestion(data.draft.unsentQuestion || "");
+      setAsked(true);
+      setOpen(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialDraftId, projectId]);
+
+  useEffect(() => {
+    if (!open || !threadId) return;
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        const res = await fetch(`/api/projects/${projectId}/ask-drafts`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: draftId,
+            threadId,
+            title,
+            body,
+            priority,
+            unsentQuestion,
+            asked,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { draft?: { id: number } | null };
+        if (!res.ok || !data.draft) return;
+        if (!draftId) {
+          draftIdRef.current = data.draft.id;
+          loadedDraft.current = data.draft.id;
+          setDraftId(data.draft.id);
+          router.replace(`/projects/${projectId}/work?draft=${data.draft.id}`);
+          notifyActionInboxChanged();
+        }
+      })();
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [open, threadId, title, body, priority, unsentQuestion, asked, draftId, projectId, router]);
+
+  async function persistOpenDraft() {
+    if (!threadId) return draftId;
+    const res = await fetch(`/api/projects/${projectId}/ask-drafts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: draftId, threadId, title, body, priority, unsentQuestion, asked }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { draft?: { id: number } | null };
+    if (!res.ok || !data.draft) return draftIdRef.current;
+    draftIdRef.current = data.draft.id;
+    if (data.draft.id !== draftId) {
+      loadedDraft.current = data.draft.id;
+      setDraftId(data.draft.id);
+    }
+    return data.draft.id;
+  }
+
+  async function endDraft() {
+    if (ending) return;
+    setEnding(true);
+    setError("");
+    try {
+      const id = await persistOpenDraft();
+      if (!id) {
+        setOpen(false);
+        return;
+      }
+      const res = await fetch(`/api/projects/${projectId}/ask-drafts/${id}/end`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setError(data.error || "没有结束");
+        return;
+      }
+      notifyActionInboxChanged();
+      ignoreInitial.current = true;
+      setOpen(false);
+      router.replace(`/projects/${projectId}/work`);
+      router.refresh();
+    } finally {
+      setEnding(false);
+    }
+  }
+
   function buildBugForm() {
     const form = new FormData();
     form.set("title", title);
     form.set("body", body);
     form.set("priority", priority);
     form.set("clientRequestId", ensureRequestId());
+    if (draftIdRef.current) form.set("askDraftId", String(draftIdRef.current));
     if (stepId != null) form.set("stepId", String(stepId));
     form.set("quote", quote);
     form.set("steps", JSON.stringify(steps));
@@ -286,6 +388,8 @@ export function NewBugPanel({
     setLoading(true);
     setError("");
     try {
+      const savedDraftId = await persistOpenDraft();
+      if (savedDraftId && savedDraftId !== draftId) setDraftId(savedDraftId);
       let bugId: number;
       try {
         bugId = await postBug();
@@ -297,6 +401,7 @@ export function NewBugPanel({
       }
       resetDraft();
       requestId.current = "";
+      notifyActionInboxChanged();
       setOpen(false);
       router.push(`/bugs/${bugId}`);
       router.refresh();
@@ -344,6 +449,13 @@ export function NewBugPanel({
             repoUrl={repoUrl}
             branch={branch}
             files={files}
+            controlledThreadId={threadId}
+            seed={unsentQuestion}
+            onQuestion={setUnsentQuestion}
+            onActivity={(activity) => setAsked(activity.asked)}
+            onBeforeAsk={async () => {
+              setAsked(true);
+            }}
             onFill={(next) => {
               setTitle(next.title);
               setBody(next.body);
@@ -455,10 +567,10 @@ export function NewBugPanel({
         </div>
 
         <div className="bb-sheet-foot">
-          <button type="button" className="bb-btn bb-btn-ghost" onClick={closePanel}>
-            取消
+          <button type="button" className="bb-btn bb-btn-ghost" onClick={() => void endDraft()} disabled={loading || ending}>
+            {ending ? "结束中…" : "结束"}
           </button>
-          <button className="bb-btn" type="submit" disabled={loading}>
+          <button className="bb-btn" type="submit" disabled={loading || ending}>
             {loading ? "提交中…" : "提交报障"}
           </button>
         </div>

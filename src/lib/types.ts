@@ -111,6 +111,7 @@ export type BugRow = {
   open_question: string;
   source_url: string;
   capture_session_id: number | null;
+  ask_thread_id?: string | null;
   created_at: string;
   updated_at: string;
 };

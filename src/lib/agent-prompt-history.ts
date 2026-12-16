@@ -764,7 +764,7 @@ export const RELEASE_PROMPT_REVISIONS: AgentPromptRevision[] = [
   {
     version: 8,
     updatedAt: "2026-12-04T23:45:00+08:00",
-    changes: "一张单的测试还能补上时只拦住这一张并叫醒。其余复核通过的单当夜照常发布，不要整批留到下一班。其他项目做完后若这张已回到待发布且测试通过，再补发一次。",
+    changes: "一张单的测试还能补上时只拦住这一张并叫醒。其余复核通过的单当夜照常发布。开发目录不干净时，用同一提交的临时干净检出发布，用完就删，不另开开发分支。",
     text: RELEASE_AGENT_PROMPT,
   },
   {

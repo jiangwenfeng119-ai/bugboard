@@ -1,3 +1,4 @@
+import { assertOpenAskDraft, listOpenAskDrafts, submitAskDraft } from "./ask-draft";
 import { getDb, isSetupComplete, nowIso } from "./db";
 import { buildAnalyticsTrend } from "./analytics-trend";
 import {
@@ -686,11 +687,13 @@ export function createBug(
     evidence?: BugEvidenceInput;
     wakeSource?: WakeSource;
     clientRequestId?: string | null;
+    askDraftId?: number | null;
   },
   options?: { deferWake?: boolean; testStepId?: number }
 ): CreatedBug {
   getProject(identity, data.projectId);
   if (!hasPermission(identity, "bugs.report")) throw new Error("没有提报权限");
+  if (data.askDraftId) assertOpenAskDraft(identity, data.projectId, data.askDraftId);
   if (options?.testStepId != null) {
     assertTestStepLink(identity, data.projectId, options.testStepId);
   }
@@ -804,6 +807,7 @@ export function createBug(
       if (!/UNIQUE/i.test(message) || attempt === 2) throw error;
     }
   }
+  if (created && data.askDraftId) submitAskDraft(identity, data.projectId, data.askDraftId, bugId);
   const bug = getBug(identity, bugId);
   const source = wakeSourceFor(identity, data.wakeSource);
   if (
@@ -2103,12 +2107,16 @@ export type InboxItem = {
   hint: string;
   /** 待确认时的重测说明，一行。 */
   detail?: string;
+  /** 未提交的新建报障。点进去打开工作页上的这份草稿，不是报障详情。 */
+  draftId?: number;
 };
+
+export type InboxCountKind = InboxKind | "draft";
 
 export type InboxGroup = {
   projectId: number;
   projectName: string;
-  counts: { kind: InboxKind; label: string; count: number }[];
+  counts: { kind: InboxCountKind; label: string; count: number }[];
   items: InboxItem[];
   pendingOverflow: number;
 };
@@ -2242,12 +2250,19 @@ function buildInbox(identity: Identity, excludeStatuses: readonly InboxKind[] = 
     list.push(row);
     byProject.set(row.project_id, list);
   }
+  const draftsByProject = new Map<number, ReturnType<typeof listOpenAskDrafts>>();
+  for (const draft of listOpenAskDrafts(identity)) {
+    const list = draftsByProject.get(draft.projectId) ?? [];
+    list.push(draft);
+    draftsByProject.set(draft.projectId, list);
+  }
 
   let total = 0;
   const groups: InboxGroup[] = [];
   for (const project of projects) {
-    const list = byProject.get(project.id);
-    if (!list?.length) continue;
+    const list = byProject.get(project.id) ?? [];
+    const drafts = draftsByProject.get(project.id) ?? [];
+    if (!list.length && !drafts.length) continue;
     list.sort((a, b) => {
       const kind = INBOX_KIND_ORDER.indexOf(a.status) - INBOX_KIND_ORDER.indexOf(b.status);
       if (kind !== 0) return kind;
@@ -2256,34 +2271,46 @@ function buildInbox(identity: Identity, excludeStatuses: readonly InboxKind[] = 
       if (a.updated_at !== b.updated_at) return a.updated_at < b.updated_at ? 1 : -1;
       return b.id - a.id;
     });
-    const counts = INBOX_KIND_ORDER.flatMap((kind) => {
+    const counts: InboxGroup["counts"] = INBOX_KIND_ORDER.flatMap((kind) => {
       if (excluded.has(kind)) return [];
       const count = list.filter((row) => row.status === kind).length;
       return count > 0 ? [{ kind, label: INBOX_KIND_LABEL[kind], count }] : [];
     });
+    if (drafts.length) counts.unshift({ kind: "draft", label: "草稿", count: drafts.length });
     const pending = list.filter((row) => row.status === "pending");
     const cap = behaviors.get(project.id)?.inboxPendingCap ?? 8;
     const shown = [
       ...list.filter((row) => row.status !== "pending"),
       ...pending.slice(0, cap),
     ];
-    total += list.length;
+    total += list.length + drafts.length;
     groups.push({
       projectId: project.id,
       projectName: project.name,
       counts,
       pendingOverflow: pending.length - Math.min(pending.length, cap),
-      items: shown.map((row) => ({
-        id: row.id,
-        publicId: row.public_id,
-        title: row.title,
-        priority: row.priority,
-        status: row.status,
-        hint:
-          row.status === "needs_product" && !adminIds.has(row.project_id)
-            ? "等你看过"
-            : INBOX_HINT[row.status],
-      })),
+      items: [
+        ...drafts.map((draft) => ({
+          id: -draft.id,
+          publicId: "草稿",
+          title: draft.inboxTitle,
+          priority: draft.priority,
+          status: "pending" as const,
+          hint: draft.hint,
+          draftId: draft.id,
+        })),
+        ...shown.map((row) => ({
+          id: row.id,
+          publicId: row.public_id,
+          title: row.title,
+          priority: row.priority,
+          status: row.status,
+          hint:
+            row.status === "needs_product" && !adminIds.has(row.project_id)
+              ? "等你看过"
+              : INBOX_HINT[row.status],
+        })),
+      ],
     });
   }
 
@@ -2334,14 +2361,17 @@ export function withoutInboxItems(inbox: Inbox, ids: Set<number>): Inbox {
   let total = 0;
   const groups: InboxGroup[] = [];
   for (const group of inbox.groups) {
-    const items = group.items.filter((item) => !ids.has(item.id));
-    if (items.length === 0 && group.pendingOverflow === 0) continue;
-    const counts = INBOX_KIND_ORDER.flatMap((kind) => {
+    const items = group.items.filter((item) => !item.draftId && !ids.has(item.id));
+    const drafts = group.items.filter((item) => item.draftId && !ids.has(item.id));
+    const kept = [...drafts, ...items];
+    if (kept.length === 0 && group.pendingOverflow === 0) continue;
+    const counts: InboxGroup["counts"] = INBOX_KIND_ORDER.flatMap((kind) => {
       const count = items.filter((item) => item.status === kind).length;
       return count > 0 ? [{ kind, label: INBOX_KIND_LABEL[kind], count }] : [];
     });
-    total += items.length + group.pendingOverflow;
-    groups.push({ ...group, items, counts });
+    if (drafts.length) counts.unshift({ kind: "draft", label: "草稿", count: drafts.length });
+    total += kept.length + group.pendingOverflow;
+    groups.push({ ...group, items: kept, counts });
   }
   return { total, groups };
 }

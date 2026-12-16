@@ -11,8 +11,10 @@ import {
   IconClock,
   IconCode,
   IconEye,
+  IconMessage,
   IconPencil,
 } from "@/components/Icons";
+import { listLandedAsk } from "@/lib/ask-draft";
 import { roleDisplayName } from "@/lib/account-roles";
 import { canEnterAdmin, hasPermission, isProjectAdmin } from "@/lib/permissions";
 import { requireUser } from "@/lib/session-guard";
@@ -423,6 +425,7 @@ export default async function BugDetailPage({
             ) : null}
             <EvidenceBlock bug={bug} />
           </article>
+          <AskTranscript projectId={bug.project_id} threadId={bug.ask_thread_id || ""} />
 
           <div className="bb-card bb-section-card">
             <SectionTitle icon={<IconClock size={16} />}>状态时间线</SectionTitle>
@@ -499,5 +502,25 @@ export default async function BugDetailPage({
         ← {crumbLabel}
       </Link>
     </AppShell>
+  );
+}
+
+function AskTranscript({ projectId, threadId }: { projectId: number; threadId: string }) {
+  const turns = listLandedAsk(projectId, threadId);
+  if (!turns.length) return null;
+  return (
+    <section className="bb-card bb-section-card">
+      <SectionTitle icon={<IconMessage size={16} />}>项目问答</SectionTitle>
+      <ul className="bb-timeline">
+        {turns.map((turn, index) => (
+          <li key={`${index}-${turn.question.slice(0, 24)}`}>
+            <p>
+              <strong>问</strong> {turn.question}
+            </p>
+            <p>{turn.status === "done" ? turn.answer : "这次没有得到回答"}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

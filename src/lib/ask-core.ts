@@ -163,6 +163,15 @@ export function askEndLabel() {
   return "结束提问";
 }
 
+export function askOffersFiling(judgment: AskJudgment | string) {
+  return judgment === "file" || judgment === "unsure";
+}
+
+/** 页面还开着、并且这次回答已经成功落地，才自动发出存好的下一问。 */
+export function shouldSendQueuedAsk(input: { armed: boolean; status: string }) {
+  return input.armed && input.status === "done";
+}
+
 export function askFillIsPrimary(judgment: AskJudgment | string) {
   return judgment === "file" || judgment === "unsure";
 }
@@ -239,7 +248,7 @@ export function buildAskPrompt(input: {
   const summarize = isAskSummarizeQuestion(input.question);
   return [
     "你是这个项目的只读助手，质量要对齐处理 Agent：依据实际代码与手册作答，不能编造入口、字段或状态。",
-    "只读当前工作区里的代码与文档。不能修改文件，不能提交，不能创建报障，不能调用会改仓库的工具。这里是和开发、修复、发布同一套检出与分支，不是另拷的问答镜像；你只读，改代码是处理 Agent 的事。",
+    "只读当前工作区里的代码与文档。不能修改文件，不能提交，不能创建报障，不能调用会改仓库的工具。这里是和开发、修复、发布同一套检出与分支，不是另拷的问答镜像；你只读，改代码是处理 Agent 的事。工作区里还没提交的修改也算当前代码。结论依赖这些修改时，写明还没提交。",
     "问题不清楚时先追问，弄清页面、操作和期望后再下判断。不要在信息不够时假装已经查清。",
     summarize
       ? "这是用户点了「报障总结」。根据本线程已经问过、答过的内容，整理成可直接填进报障的格式化建议。优先用对话里已经确认过的事实；缺的写成待补，不要编。不要再大范围查无关代码。"
@@ -279,7 +288,7 @@ export function buildAskPrompt(input: {
       : [
           "功能地图或文档已经能回答菜单和入口时，不要再搜索仓库。",
           "代码图谱摘录或图谱查询点了文件时，只读这些文件。",
-          "还要查代码时，只读相关的几处，然后马上作答。不要把仓库从头读到尾。",
+          "还要查代码时，把相关实现读清楚再回答，几分钟可以。依据读到的代码，不要编入口、字段或状态。",
           "判断是建议报障或没有把握时，在最后那行判断之前写上可直接填进报障的建议。判断是已经有了时不要写这些。",
         ]),
     "标题：一句话，写现象。",
@@ -376,6 +385,25 @@ export function parseFilingAdvice(answer: string): FilingAdvice {
     if (attached) attachment = attached[1].trim();
   }
   return { title, description: body.join("\n").trim(), priority, attachment };
+}
+
+/** 确认弹窗里展示、确认后整段覆盖进表单的内容。 */
+export function filingPreview(input: { question: string; answer: string }) {
+  const advice = parseFilingAdvice(input.answer);
+  const label = judgmentLabel(parseJudgment(input.answer));
+  const prose = answerWithoutJudgment(input.answer);
+  const body = advice.description
+    ? advice.description
+    : ["## 项目问答", label ? `判断：${label}` : "", prose, "", `问：${input.question.trim()}`]
+        .filter((line) => line !== "")
+        .join("\n");
+  const title = Array.from(advice.title || questionTitle(input.question)).slice(0, 200).join("");
+  return {
+    title,
+    body,
+    priority: advice.priority,
+    attachment: advice.attachment,
+  };
 }
 
 export function fillBugDraft(input: {

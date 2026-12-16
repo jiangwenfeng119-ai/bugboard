@@ -23,11 +23,15 @@ export const dynamic = "force-dynamic";
 
 export default async function ProjectWorkPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ draft?: string }>;
 }) {
   const identity = await requireUser();
   const { id } = await params;
+  const { draft } = await searchParams;
+  const draftId = Number(draft);
   const projectId = Number(id);
   const project = getProject(identity, projectId);
   const work = loadProjectWork(identity, projectId);
@@ -43,6 +47,7 @@ export default async function ProjectWorkPage({
             projectId={project.id}
             repoUrl={project.github_url}
             branch={project.default_branch}
+            initialDraftId={Number.isInteger(draftId) && draftId > 0 ? draftId : null}
           />
         </div>
       </div>

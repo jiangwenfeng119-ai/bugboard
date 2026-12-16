@@ -23,6 +23,7 @@ import {
 } from "./ask-core";
 import { askImageToken, takeAskImages } from "./ask-images";
 import { readBehavior } from "./behavior";
+import { askThreadClosed } from "./ask-draft";
 import { getDb, nowIso } from "./db";
 import { canAccessProject } from "./permissions";
 import { uploadsRoot } from "./paths";
@@ -246,6 +247,7 @@ export function acceptAskCallback(raw: string, header: string) {
       | undefined
   )?.webhook_secret;
   if (!secret || !signaturesMatch(secret, raw, header)) throw new Error("签名不对");
+  if (askThreadClosed(row.project_id, row.thread_id)) return { skip: true };
   const sha = typeof body.mirrorSha === "string" ? body.mirrorSha : "";
   if (body.kind === "probe") {
     if (row.status !== "streaming") return { skip: true };

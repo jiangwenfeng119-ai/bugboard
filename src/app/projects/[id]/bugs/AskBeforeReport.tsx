@@ -4,17 +4,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { bugBodyUntouched } from "@/lib/bug-body";
 import {
   answerPieces,
-  ASK_SUMMARIZE_QUESTION,
   askContinueLabel,
-  askEndLabel,
-  askFillIsPrimary,
   askFillLabel,
+  askOffersFiling,
   askShowsDraftHint,
-  askSummarizeLabel,
   explainAskFailure,
-  fillBugDraft,
+  filingPreview,
   isAskSummarizeQuestion,
   judgmentLabel,
+  shouldSendQueuedAsk,
   type AskJudgment,
   type AskStatus,
 } from "@/lib/ask-core";
@@ -75,6 +73,10 @@ export function AskBeforeReport({
   files = [],
   imageIds = [],
   frame = "file",
+  controlledThreadId = "",
+  onQuestion,
+  onBeforeAsk,
+  onActivity,
 }: {
   projectId: number;
   title: string;
@@ -87,6 +89,11 @@ export function AskBeforeReport({
   imageIds?: number[];
   /** file: 建单前提问。locate: 已有报障上对照代码，标题由外层折叠条承担。 */
   frame?: "file" | "locate";
+  /** 新建报障草稿拥有线程编号。对照代码仍自己记。 */
+  controlledThreadId?: string;
+  onQuestion?: (text: string) => void;
+  onBeforeAsk?: () => Promise<void>;
+  onActivity?: (activity: { asked: boolean; streaming: boolean }) => void;
 }) {
   const labelId = useId();
   const questionRef = useRef<HTMLTextAreaElement>(null);
@@ -100,12 +107,20 @@ export function AskBeforeReport({
   const [hearing, setHearing] = useState(false);
   const [canHear, setCanHear] = useState(false);
   const [pasted, setPasted] = useState<PendingFile[]>([]);
+  const [pendingFill, setPendingFill] = useState<{
+    title: string;
+    body: string;
+    priority: Priority | "";
+    attachment: string;
+  } | null>(null);
   const pastedRef = useRef(pasted);
   pastedRef.current = pasted;
   const speechRef = useRef<ReturnType<typeof startLiveSpeech>>(null);
   const speechBaseRef = useRef("");
   const speechPartialRef = useRef("");
   const hearingRef = useRef(false);
+  const armedRef = useRef(false);
+  const questionLive = useRef("");
   const liveId = [...turns].reverse().find((turn) => turn.status === "streaming")?.id ?? 0;
 
   useEffect(() => {
@@ -138,12 +153,13 @@ export function AskBeforeReport({
     }
     let cancelled = false;
     const key = threadStorageKey(projectId, frame);
-    const saved = typeof window !== "undefined" ? window.localStorage.getItem(key) : "";
-    const resumeId = saved && /^[A-Za-z0-9_-]{8,64}$/.test(saved) ? saved : "";
+    const controlled = controlledThreadId && /^[A-Za-z0-9_-]{8,64}$/.test(controlledThreadId) ? controlledThreadId : "";
+    const saved = controlled || (typeof window !== "undefined" ? window.localStorage.getItem(key) : "") || "";
+    const resumeId = /^[A-Za-z0-9_-]{8,64}$/.test(saved) ? saved : "";
     if (!resumeId) {
       const id = newThreadId();
       setThreadId(id);
-      window.localStorage.setItem(key, id);
+      if (!controlled) window.localStorage.setItem(key, id);
       setRestoring(false);
       return;
     }
@@ -157,11 +173,9 @@ export function AskBeforeReport({
           setTurns(data.runs);
           const last = data.runs[data.runs.length - 1];
           if (last?.status === "streaming") {
-            setHint("上次提问还在对照代码，可先去做别的；答完会留在这里，再打开就能看。");
-          } else if (last?.status === "done") {
-            setHint("已恢复上次问答（含你离开期间答完的内容）。可继续提问、报障总结，或点「明确了去报障」。");
+            setHint("上次提问还在对照代码。答完会留在这里。");
           } else {
-            setHint("已恢复上次问答。可继续提问、报障总结，或点「明确了去报障」。");
+            setHint("已恢复上次问答。可以继续提问。");
           }
         }
       } catch {
@@ -173,7 +187,7 @@ export function AskBeforeReport({
     return () => {
       cancelled = true;
     };
-  }, [projectId, frame]);
+  }, [projectId, frame, controlledThreadId]);
 
   useEffect(() => {
     if (!liveId) return;
@@ -186,7 +200,13 @@ export function AskBeforeReport({
         const data = JSON.parse(event.data) as { run?: AskRun };
         if (!data.run) return;
         apply(data.run);
-        if (data.run.status !== "streaming") source.close();
+        if (data.run.status !== "streaming") {
+          source.close();
+          const pending = questionLive.current.trim();
+          const send = shouldSendQueuedAsk({ armed: armedRef.current, status: data.run.status });
+          armedRef.current = false;
+          if (send && pending) void ask(pending, false);
+        }
       } catch {
         // 半包的事件留给下一次
       }
@@ -195,6 +215,24 @@ export function AskBeforeReport({
   }, [liveId, projectId]);
 
   const streaming = liveId !== 0;
+
+  useEffect(() => {
+    questionLive.current = question;
+  }, [question]);
+
+  useEffect(() => {
+    if (streaming) armedRef.current = true;
+  }, [streaming]);
+
+  useEffect(() => {
+    onActivity?.({ asked: turns.length > 0, streaming });
+  }, [onActivity, streaming, turns.length]);
+
+  useEffect(() => {
+    if (!pendingFill) return;
+    document.body.classList.add("bb-modal-open");
+    return () => document.body.classList.remove("bb-modal-open");
+  }, [pendingFill]);
 
   function showSpeech(base: string, partial: string) {
     setQuestion(joinAskSpeech(base, partial));
@@ -268,7 +306,19 @@ export function AskBeforeReport({
   async function ask(text: string, force: boolean) {
     const clean = text.trim();
     if (!clean || sending) return;
+    if (streaming && !force) {
+      setHint("这次回答落地后会发出下一问。");
+      return;
+    }
     if (hearingRef.current) stopHearing();
+    if (onBeforeAsk) {
+      try {
+        await onBeforeAsk();
+      } catch {
+        setFormError("草稿没有保存，问题先留在输入框里。");
+        return;
+      }
+    }
     setSending(true);
     setFormError("");
     setHint("");
@@ -349,45 +399,27 @@ export function AskBeforeReport({
   }
 
   function fill(run: AskRun) {
-    if (!onFill) return;
-    const next = fillBugDraft({
+    if (!onFill || !askOffersFiling(run.judgment)) return;
+    const next = filingPreview({
       question: isAskSummarizeQuestion(run.question) ? "（报障总结）" : run.question,
       answer: run.answer,
-      title,
-      body,
-      bodyUntouched: bugBodyUntouched(body),
     });
-    onFill(next);
-    const rank = next.priority ? next.priority.toUpperCase() : "";
+    setPendingFill(next);
+  }
+
+  function confirmFill() {
+    if (!pendingFill || !onFill) return;
+    onFill(pendingFill);
+    const rank = pendingFill.priority ? pendingFill.priority.toUpperCase() : "";
     const head = rank
-      ? `已写入下方标题、描述，优先级选了 ${rank}。请改完后再自己点提交报障。`
-      : "已写入下方标题和描述。请改完后再自己点提交报障。";
-    setHint(next.attachment ? `${head}附件：${next.attachment}` : head);
+      ? `已写入标题、描述，优先级选了 ${rank}。请改完后再自己点提交报障。`
+      : "已写入标题和描述。请改完后再自己点提交报障。";
+    setHint(pendingFill.attachment ? `${head}附件：${pendingFill.attachment}` : head);
+    setPendingFill(null);
   }
 
   function continueAsk() {
-    setHint("接着写下一问。查代码可能要几分钟，关掉页面再打开也能续上同一段问答。");
-    questionRef.current?.focus();
-  }
-
-  function summarizeAsk() {
-    setHint("正在根据整段问答整理报障建议。完成后可点「明确了去报障」写入下方，再自己提交。");
-    void ask(ASK_SUMMARIZE_QUESTION, false);
-  }
-
-  function endAsk() {
-    if (hearingRef.current) stopHearing();
-    const id = newThreadId();
-    setThreadId(id);
-    setTurns([]);
-    setQuestion("");
-    setHint("这段提问已结束。再提问会开一段新的。");
-    setFormError("");
-    speechBaseRef.current = "";
-    speechPartialRef.current = "";
-    if (frame === "file") {
-      window.localStorage.setItem(threadStorageKey(projectId, frame), id);
-    }
+    setHint("接着写下一问。查代码可能要几分钟，关掉页面再从待办打开也能续上。");
     questionRef.current?.focus();
   }
 
@@ -406,7 +438,7 @@ export function AskBeforeReport({
             问问项目助理
           </SectionTitle>
           <p>
-            先确认现在能不能做。只回答、只读代码，不改功能，也不替你提交。答完可用继续提问、报障总结、明确了去报障或结束提问。没点提交报障前，不会进待产品经理确认。
+            先确认现在能不能做。只回答、只读代码，不改功能，也不替你提交。建议报障或没有把握时，可以点「明确了去报障」。没点提交报障前，不会进待产品经理确认。
           </p>
         </div>
       )}
@@ -448,29 +480,11 @@ export function AskBeforeReport({
           <button type="button" className="bb-btn bb-btn-secondary" onClick={continueAsk} disabled={sending}>
             {askContinueLabel()}
           </button>
-          {latestDone && onFill ? (
-            <button
-              type="button"
-              className="bb-btn bb-btn-secondary"
-              onClick={summarizeAsk}
-              disabled={sending}
-            >
-              {askSummarizeLabel()}
-            </button>
-          ) : null}
-          {latestDone && onFill ? (
-            <button
-              type="button"
-              className={askFillIsPrimary(latestDone.judgment) ? "bb-btn" : "bb-btn bb-btn-secondary"}
-              onClick={() => fill(latestDone)}
-              disabled={sending}
-            >
+          {latestDone && onFill && askOffersFiling(latestDone.judgment) ? (
+            <button type="button" className="bb-btn" onClick={() => fill(latestDone)} disabled={sending}>
               {askFillLabel(latestDone.judgment)}
             </button>
           ) : null}
-          <button type="button" className="bb-btn bb-btn-ghost" onClick={endAsk} disabled={sending}>
-            {askEndLabel()}
-          </button>
         </div>
       ) : null}
 
@@ -486,7 +500,7 @@ export function AskBeforeReport({
           maxLength={2000}
           rows={1}
           placeholder="例如：会员积分的入口在哪里？"
-          disabled={sending || streaming || restoring}
+          disabled={sending || restoring}
           aria-describedby={hearing ? `${labelId}-hearing` : undefined}
           onChange={(event) => {
             const next = event.target.value;
@@ -495,6 +509,7 @@ export function AskBeforeReport({
               speechPartialRef.current = "";
             }
             setQuestion(next);
+            onQuestion?.(next);
           }}
           onKeyDown={(event) => {
             // IME 组合中（中文等输入法选词/确认）的 Enter 不能当成发送
@@ -554,12 +569,36 @@ export function AskBeforeReport({
           <p id={hearing ? `${labelId}-hearing` : undefined} className="bb-field-hint">
             {hearing
               ? "正在听。说完后点「停止听写」或「提问」。"
-              : "Enter 发送，Shift+Enter 换行。查代码可能要几分钟；关掉再开，问答和草稿都能续上。最多贴 4 张截图。"}
+              : frame === "file"
+                ? "Enter 发送，Shift+Enter 换行。查代码可能要几分钟；关掉再开，问答和草稿都能续上。最多贴 4 张截图。"
+                : "Enter 发送，Shift+Enter 换行。查代码可能要几分钟。最多贴 4 张截图。"}
           </p>
         </div>
       </div>
       {hint ? <p className="bb-ask-hint">{hint}</p> : null}
       {formError ? <p className="bb-error">{formError}</p> : null}
+      {pendingFill ? (
+        <div className="bb-modal" role="presentation">
+          <button type="button" className="bb-modal-backdrop" aria-label="取消写入" onClick={() => setPendingFill(null)} />
+          <div className="bb-modal-card" role="dialog" aria-modal="true" aria-labelledby={`${labelId}-fill`}>
+            <h4 id={`${labelId}-fill`}>写入这张报障？</h4>
+            <p>确认后覆盖标题、描述和优先级。取消则表单不动。</p>
+            <p>
+              <strong>{pendingFill.title || "（无标题）"}</strong>
+              {pendingFill.priority ? ` · ${pendingFill.priority.toUpperCase()}` : ""}
+            </p>
+            <pre className="bb-ask-preview">{pendingFill.body}</pre>
+            <div className="bb-ask-actions">
+              <button type="button" className="bb-btn bb-btn-ghost" onClick={() => setPendingFill(null)}>
+                取消
+              </button>
+              <button type="button" className="bb-btn" onClick={confirmFill}>
+                确认写入
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -611,18 +650,13 @@ function AskTurn({
         </div>
       ) : null}
       {turn.status === "streaming" && canFile ? (
-        <p className="bb-ask-status">答完后可用「继续提问」「报障总结」「明确了去报障」或「结束提问」。</p>
+        <p className="bb-ask-status">查代码时可以写下下一问，这次回答落地后会发出。</p>
       ) : null}
-      {turn.status === "done" && canFile && isAskSummarizeQuestion(turn.question) ? (
-        <p className="bb-ask-status">总结已出。点「明确了去报障」写入下方表单，不直接提交；改完后再自己点提交报障。</p>
+      {turn.status === "done" && canFile && askShowsDraftHint(turn.judgment) ? (
+        <p className="bb-ask-status">点「明确了去报障」会先确认，确认后才写入下方。不直接提交。</p>
       ) : null}
-      {turn.status === "done" &&
-      canFile &&
-      !isAskSummarizeQuestion(turn.question) &&
-      askShowsDraftHint(turn.judgment) ? (
-        <p className="bb-ask-status">
-          可先点「报障总结」整理整段问答，再点「明确了去报障」写入下方；也可直接写入。都不直接提交。
-        </p>
+      {turn.status === "done" && canFile && !askShowsDraftHint(turn.judgment) ? (
+        <p className="bb-ask-status">可以继续提问，或在下方自己写完再提交。结束在草稿底部。</p>
       ) : null}
     </article>
   );

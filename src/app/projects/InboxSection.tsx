@@ -66,14 +66,18 @@ export function InboxSection({
             {group.items.map((item) => (
               <li key={item.id}>
                 <Link
-                  href={bugDetailHref(item.id, returnSource, group.projectId)}
+                  href={
+                    item.draftId
+                      ? `/projects/${group.projectId}/work?draft=${item.draftId}`
+                      : bugDetailHref(item.id, returnSource, group.projectId)
+                  }
                   className="bb-inbox-row"
                   prefetch={false}
                 >
                   <PriorityMark priority={item.priority} />
                   <span className="bb-inbox-id">{item.publicId}</span>
                   <span className="bb-inbox-title">{item.title}</span>
-                  <StatusBadge status={item.status} />
+                  {item.draftId ? <span className="bb-badge">草稿</span> : <StatusBadge status={item.status} />}
                   <span className="bb-inbox-hint">{item.hint}</span>
                   {item.detail ? <span className="bb-inbox-detail">{item.detail}</span> : null}
                 </Link>

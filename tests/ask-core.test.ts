@@ -5,7 +5,9 @@ import {
   ASK_SUMMARIZE_QUESTION,
   askEndLabel,
   askFillLabel,
+  askOffersFiling,
   askSummarizeLabel,
+  shouldSendQueuedAsk,
   isAskSummarizeQuestion,
   judgmentLabel,
   explainAskFailure,
@@ -135,7 +137,8 @@ describe("ask core", () => {
     expect(prompt).toContain("可以做");
     expect(prompt).not.toContain("系统可以按确认过的做法做");
     expect(prompt).toContain("这是现有功能坏了");
-    expect(prompt).toContain("不要把仓库从头读到尾");
+    expect(prompt).toContain("把相关实现读清楚再回答");
+    expect(prompt).toContain("还没提交");
     expect(prompt).toContain("第一段必须先回答用户的问题");
     expect(prompt).toContain("不要用「这需要报障」开头");
     expect(prompt).toContain("代码里现在怎么判断");
@@ -220,6 +223,13 @@ describe("ask core", () => {
     expect(askFillLabel("declined")).toBe("仍要去报障");
     expect(askFillLabel("exists")).toBe("仍要去报障");
     expect(askFillLabel("file")).toBe("明确了去报障");
+    expect(askOffersFiling("file")).toBe(true);
+    expect(askOffersFiling("unsure")).toBe(true);
+    expect(askOffersFiling("exists")).toBe(false);
+    expect(askOffersFiling("declined")).toBe(false);
+    expect(shouldSendQueuedAsk({ armed: true, status: "done" })).toBe(true);
+    expect(shouldSendQueuedAsk({ armed: true, status: "failed" })).toBe(false);
+    expect(shouldSendQueuedAsk({ armed: false, status: "done" })).toBe(false);
     expect(askSummarizeLabel()).toBe("报障总结");
     expect(askEndLabel()).toBe("结束提问");
     expect(isAskSummarizeQuestion(ASK_SUMMARIZE_QUESTION)).toBe(true);

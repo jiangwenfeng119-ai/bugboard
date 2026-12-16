@@ -12,11 +12,11 @@ import {
 import { bugDetailHref } from "@/lib/bug-return";
 import type { Inbox, InboxItem } from "@/lib/services";
 
-type FlatItem = InboxItem & { projectName: string };
+type FlatItem = InboxItem & { projectName: string; projectId: number };
 
 function flattenInbox(inbox: Inbox): FlatItem[] {
   return inbox.groups.flatMap((group) =>
-    group.items.map((item) => ({ ...item, projectName: group.projectName }))
+    group.items.map((item) => ({ ...item, projectName: group.projectName, projectId: group.projectId }))
   );
 }
 
@@ -128,7 +128,11 @@ export function ActionBell() {
               {items.map((item) => (
                 <li key={item.id}>
                   <Link
-                    href={bugDetailHref(item.id, "inbox")}
+                    href={
+                      item.draftId
+                        ? `/projects/${item.projectId}/work?draft=${item.draftId}`
+                        : bugDetailHref(item.id, "inbox")
+                    }
                     className="bb-action-bell-row"
                     role="menuitem"
                     prefetch={false}
@@ -141,7 +145,7 @@ export function ActionBell() {
                       <span className="bb-action-bell-item-title">{item.title}</span>
                     </span>
                     <span className="bb-action-bell-meta">
-                      <StatusBadge status={item.status} />
+                      {item.draftId ? <span className="bb-badge">草稿</span> : <StatusBadge status={item.status} />}
                       <span className="bb-action-bell-hint">{item.hint}</span>
                     </span>
                   </Link>

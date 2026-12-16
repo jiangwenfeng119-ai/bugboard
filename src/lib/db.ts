@@ -495,6 +495,32 @@ function ensureAsk(db: Database.Database) {
   const cols = new Set(columnNames(db, "ask_runs"));
   if (!cols.has("queued")) db.exec("ALTER TABLE ask_runs ADD COLUMN queued INTEGER NOT NULL DEFAULT 0");
   if (!cols.has("payload")) db.exec("ALTER TABLE ask_runs ADD COLUMN payload TEXT NOT NULL DEFAULT ''");
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ask_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project_id INTEGER NOT NULL,
+      actor_type TEXT NOT NULL CHECK(actor_type IN ('user','api_key')),
+      actor_id INTEGER NOT NULL,
+      thread_id TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL DEFAULT '',
+      priority TEXT NOT NULL DEFAULT 'p2',
+      unsent_question TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK(status IN ('open','submitted','ended')) DEFAULT 'open',
+      bug_id INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      closed_at TEXT NOT NULL DEFAULT '',
+      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_ask_drafts_open
+      ON ask_drafts(actor_type, actor_id, status, updated_at);
+  `);
+  const bugCols = new Set(columnNames(db, "bugs"));
+  if (!bugCols.has("ask_thread_id")) {
+    db.exec("ALTER TABLE bugs ADD COLUMN ask_thread_id TEXT NOT NULL DEFAULT ''");
+  }
 }
 
 function ensureEventKind(db: Database.Database) {

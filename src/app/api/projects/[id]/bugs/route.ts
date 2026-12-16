@@ -55,6 +55,7 @@ export async function POST(
     let evidence: BugEvidenceInput | undefined;
     let clientRequestId: string | undefined;
     let testStepId: number | undefined;
+    let askDraftId: number | undefined;
     let files: { filename: string; mime: string; buffer: Buffer }[] = [];
 
     const readStepId = (raw: unknown) => {
@@ -62,6 +63,12 @@ export async function POST(
       const stepId = typeof raw === "number" ? raw : Number(raw);
       if (!Number.isInteger(stepId) || stepId <= 0) throw new Error("这一步已经没有了");
       testStepId = stepId;
+    };
+    const readDraftId = (raw: unknown) => {
+      if (raw == null || raw === "") return;
+      const id = typeof raw === "number" ? raw : Number(raw);
+      if (!Number.isInteger(id) || id <= 0) throw new Error("这份草稿不存在");
+      askDraftId = id;
     };
 
     if (contentType.includes("multipart/form-data")) {
@@ -71,6 +78,7 @@ export async function POST(
       priority = (String(form.get("priority") || "p2") as Priority) || "p2";
       clientRequestId = String(form.get("clientRequestId") || "") || undefined;
       readStepId(form.get("stepId"));
+      readDraftId(form.get("askDraftId"));
       const record: Record<string, unknown> = {};
       for (const key of [
         "quote",
@@ -104,6 +112,7 @@ export async function POST(
         typeof body.clientRequestId === "string" ? body.clientRequestId : undefined;
       evidence = evidenceInput(body);
       readStepId(body.stepId);
+      readDraftId(body.askDraftId);
     }
 
     const parsedEvidence = evidence ? parseBugEvidence(evidence) : undefined;
@@ -117,6 +126,7 @@ export async function POST(
         priority,
         evidence,
         clientRequestId,
+        askDraftId,
       },
       testStepId == null ? undefined : { testStepId }
     );
