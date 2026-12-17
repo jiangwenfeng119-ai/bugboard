@@ -7457,6 +7457,69 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   padding-top: 0.15rem;
 }
 
+.bb-modal-card.bb-ask-fill-dialog {
+  width: min(40rem, 100%);
+}
+
+.bb-ask-fill-dialog .bb-sheet-head h4 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.bb-ask-fill-dialog .bb-sheet-head p {
+  margin: 0.35rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.bb-ask-fill-dialog .bb-sheet-body > p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.bb-ask-preview {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+.bb-ask-fill-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  margin-top: auto;
+  padding-top: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .bb-modal:has(.bb-ask-fill-dialog) {
+    padding: 0.35rem;
+    place-items: stretch;
+  }
+
+  .bb-modal-card.bb-ask-fill-dialog {
+    width: 100%;
+    height: calc(100dvh - 0.7rem);
+    max-height: calc(100dvh - 0.7rem);
+    border-radius: 12px;
+    padding: 0.95rem 1rem 0.85rem;
+  }
+}
+
 .bb-ask-actions .bb-field-hint {
   margin: 0;
 }

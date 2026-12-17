@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { bugBodyUntouched } from "@/lib/bug-body";
 import {
   answerPieces,
@@ -12,6 +13,7 @@ import {
   filingPreview,
   isAskSummarizeQuestion,
   judgmentLabel,
+  scrubAskAnswer,
   shouldSendQueuedAsk,
   type AskJudgment,
   type AskStatus,
@@ -97,6 +99,7 @@ export function AskBeforeReport({
 }) {
   const labelId = useId();
   const questionRef = useRef<HTMLTextAreaElement>(null);
+  const [mounted, setMounted] = useState(false);
   const [threadId, setThreadId] = useState(() => newThreadId());
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<AskRun[]>([]);
@@ -124,6 +127,7 @@ export function AskBeforeReport({
   const liveId = [...turns].reverse().find((turn) => turn.status === "streaming")?.id ?? 0;
 
   useEffect(() => {
+    setMounted(true);
     return () => {
       for (const item of pastedRef.current) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
@@ -577,28 +581,47 @@ export function AskBeforeReport({
       </div>
       {hint ? <p className="bb-ask-hint">{hint}</p> : null}
       {formError ? <p className="bb-error">{formError}</p> : null}
-      {pendingFill ? (
-        <div className="bb-modal" role="presentation">
-          <button type="button" className="bb-modal-backdrop" aria-label="取消写入" onClick={() => setPendingFill(null)} />
-          <div className="bb-modal-card" role="dialog" aria-modal="true" aria-labelledby={`${labelId}-fill`}>
-            <h4 id={`${labelId}-fill`}>写入这张报障？</h4>
-            <p>确认后覆盖标题、描述和优先级。取消则表单不动。</p>
-            <p>
-              <strong>{pendingFill.title || "（无标题）"}</strong>
-              {pendingFill.priority ? ` · ${pendingFill.priority.toUpperCase()}` : ""}
-            </p>
-            <pre className="bb-ask-preview">{pendingFill.body}</pre>
-            <div className="bb-ask-actions">
-              <button type="button" className="bb-btn bb-btn-ghost" onClick={() => setPendingFill(null)}>
-                取消
-              </button>
-              <button type="button" className="bb-btn" onClick={confirmFill}>
-                确认写入
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {pendingFill && mounted
+        ? createPortal(
+            <div className="bb-modal" role="presentation">
+              <button
+                type="button"
+                className="bb-modal-backdrop"
+                aria-label="取消写入"
+                onClick={() => setPendingFill(null)}
+              />
+              <div
+                className="bb-modal-card bb-ask-fill-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={`${labelId}-fill`}
+              >
+                <div className="bb-sheet-head">
+                  <div>
+                    <h4 id={`${labelId}-fill`}>写入这张报障？</h4>
+                    <p>确认后覆盖标题、描述和优先级。取消则表单不动。</p>
+                  </div>
+                </div>
+                <div className="bb-sheet-body">
+                  <p>
+                    <strong>{pendingFill.title || "（无标题）"}</strong>
+                    {pendingFill.priority ? ` · ${pendingFill.priority.toUpperCase()}` : ""}
+                  </p>
+                  <pre className="bb-ask-preview">{pendingFill.body}</pre>
+                </div>
+                <div className="bb-ask-fill-foot">
+                  <button type="button" className="bb-btn bb-btn-ghost" onClick={() => setPendingFill(null)}>
+                    取消
+                  </button>
+                  <button type="button" className="bb-btn" onClick={confirmFill}>
+                    确认写入
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </section>
   );
 }
@@ -685,9 +708,10 @@ function WaitingLine({ text }: { text: string }) {
 }
 
 function AnswerText({ text, repoUrl, branch }: { text: string; repoUrl: string; branch: string }) {
+  const cleaned = scrubAskAnswer(text) || text;
   return (
     <p className="bb-ask-answer">
-      {answerPieces(text, repoUrl, branch).map((piece, index) =>
+      {answerPieces(cleaned, repoUrl, branch).map((piece, index) =>
         piece.href ? (
           <a key={index} className="bb-ask-link" href={piece.href} target="_blank" rel="noreferrer">
             {piece.text}

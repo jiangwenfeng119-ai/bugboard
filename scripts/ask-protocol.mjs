@@ -394,10 +394,26 @@ export function chooseAskPath({ question, imageCount = 0, tableAnswer = "" }) {
   return "table";
 }
 
+const ASK_PROMPT_LEAK_LINE =
+  /^(?:你是这个项目的只读助手|只读当前工作区里的代码与文档|用户的问题在下面单独的问题栏里|最后单独一行，只能是这|用户已经写在报障里的文字|报障前的项目问答|下面标签里是报障人提交的标题和正文)/;
+
 export function rejectPromptEcho(answer) {
-  const text = String(answer || "");
+  let text = String(answer || "");
+  if (!text.trim()) return "";
   if (/你是这个项目的只读助手/.test(text) && /不能修改文件/.test(text)) return "";
-  return text;
+  text = text.replace(/<\/?question>/gi, "");
+  text = text
+    .split(/\r?\n/)
+    .filter((line) => !ASK_PROMPT_LEAK_LINE.test(line.trim()))
+    .join("\n");
+  const priorDump = text.match(/\n问[：:][^\n]*\n答[：:][\s\S]*$/);
+  if (priorDump && priorDump.index != null && priorDump.index > 0) {
+    const head = text.slice(0, priorDump.index).trim();
+    if (/判断[：:]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/m.test(head)) {
+      text = head;
+    }
+  }
+  return text.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function askReplyGuide() {
