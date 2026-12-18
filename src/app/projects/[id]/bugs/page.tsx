@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session-guard";
 import { hasPermission } from "@/lib/permissions";
 import { bugListQuery } from "@/lib/bug-list-query";
+import { parseDraftId } from "@/lib/new-bug-draft-href";
 import { BUG_SORT_KEYS, getProject, listBugs, listProjectReporters, resolveBugSort, type BugSortKey } from "@/lib/services";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PriorityMark } from "@/components/PriorityMark";
@@ -102,6 +103,7 @@ export default async function BugsPage({
     q?: string;
     sort?: string;
     dir?: string;
+    draft?: string;
   }>;
 }) {
   const identity = await requireUser();
@@ -132,6 +134,7 @@ export default async function BugsPage({
     dir: order?.dir,
   });
   const project = getProject(identity, Number(id));
+  const draftId = parseDraftId(sp.draft);
   const filtered = Boolean(sp.status || sp.priority || sp.reporter || sp.q?.trim());
 
   return (
@@ -152,7 +155,12 @@ export default async function BugsPage({
         />
         <div className="bb-bugs-actions">
           {isAdmin ? <WidgetSnippet projectId={Number(id)} /> : null}
-          <NewBugPanel projectId={project.id} repoUrl={project.github_url} branch={project.default_branch} />
+          <NewBugPanel
+            projectId={project.id}
+            repoUrl={project.github_url}
+            branch={project.default_branch}
+            initialDraftId={draftId}
+          />
         </div>
       </div>
 

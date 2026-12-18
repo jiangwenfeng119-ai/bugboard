@@ -17,6 +17,7 @@ import {
   type WorkMiss,
 } from "@/lib/work-board";
 import type { HandbookDecision } from "@/lib/handbook-text";
+import { parseDraftId } from "@/lib/new-bug-draft-href";
 import { NewBugPanel } from "../bugs/NewBugPanel";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export default async function ProjectWorkPage({
   const identity = await requireUser();
   const { id } = await params;
   const { draft } = await searchParams;
-  const draftId = Number(draft);
+  const draftId = parseDraftId(draft);
   const projectId = Number(id);
   const project = getProject(identity, projectId);
   const work = loadProjectWork(identity, projectId);
@@ -47,7 +48,7 @@ export default async function ProjectWorkPage({
             projectId={project.id}
             repoUrl={project.github_url}
             branch={project.default_branch}
-            initialDraftId={Number.isInteger(draftId) && draftId > 0 ? draftId : null}
+            initialDraftId={draftId}
           />
         </div>
       </div>

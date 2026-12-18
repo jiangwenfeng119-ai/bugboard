@@ -13,6 +13,7 @@ import { IconTicket } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
 import { notifyActionInboxChanged } from "@/lib/action-inbox-refresh";
 import { BUG_BODY_TEMPLATE, bugBodyUntouched } from "@/lib/bug-body";
+import { newBugDraftHref } from "@/lib/new-bug-draft-href";
 import { TEST_BUG_PREFILL_KEY, type TestBugPrefill } from "@/lib/test-handbook-prefill";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "@/lib/limits";
 import type { Stroke } from "@/lib/strokes";
@@ -208,7 +209,13 @@ export function NewBugPanel({
     setOpenQuestion("");
     setError("");
     setOpen(true);
-    router.replace(`/projects/${projectId}/work`);
+  }
+
+  function syncDraftUrl(draftId: number | null) {
+    if (typeof window === "undefined") return;
+    const next = newBugDraftHref(window.location.pathname, window.location.search, draftId);
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (next !== current) router.replace(next, { scroll: false });
   }
 
   function ensureRequestId() {
@@ -297,7 +304,7 @@ export function NewBugPanel({
           draftIdRef.current = data.draft.id;
           loadedDraft.current = data.draft.id;
           setDraftId(data.draft.id);
-          router.replace(`/projects/${projectId}/work?draft=${data.draft.id}`);
+          syncDraftUrl(data.draft.id);
           notifyActionInboxChanged();
         }
       })();
@@ -341,7 +348,7 @@ export function NewBugPanel({
       notifyActionInboxChanged();
       ignoreInitial.current = true;
       setOpen(false);
-      router.replace(`/projects/${projectId}/work`);
+      syncDraftUrl(null);
       router.refresh();
     } finally {
       setEnding(false);
