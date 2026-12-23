@@ -260,16 +260,19 @@ describe("agent prompt revisions", () => {
 
   it("records what the newest revision changed", () => {
     expect(AGENT_PROMPT_REVISIONS.user[0]).toMatchObject({
-      version: 12,
-      changes: expect.stringContaining("release_hold"),
+      version: 13,
+      changes: expect.stringContaining("接手"),
     });
     expect(AGENT_PROMPT_REVISIONS.admin[0]).toMatchObject({
-      version: 24,
-      changes: expect.stringContaining("提交前"),
+      version: 25,
+      changes: expect.stringContaining("接手"),
     });
     expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("对照补充说明");
     expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("测试失败先改到通过");
-    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("按「提交前」交单");
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("按「提交前」交单");
+    expect(AGENT_PROMPT_REVISIONS.admin[2].text).toContain("对照补充说明");
+    expect(AGENT_PROMPT_REVISIONS.admin[2].text).toContain("测试失败先改到通过");
+    expect(AGENT_PROMPT_REVISIONS.admin[2].text).not.toContain("按「提交前」交单");
     expect(AGENT_PROMPT_REVISIONS.release[0]).toMatchObject({
       version: 8,
       changes: expect.stringContaining("当夜照常发布"),

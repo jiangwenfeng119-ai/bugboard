@@ -21,6 +21,7 @@ import { requireUser } from "@/lib/session-guard";
 import { formatDateTime, formatDateTimeShort } from "@/lib/time";
 import {
   bugActions,
+  bugWaitingLabel,
   canAddSupplement,
   getAttachments,
   getBug,
@@ -277,7 +278,7 @@ export default async function BugDetailPage({
   const brief = agentBrief({
     status: bug.status,
     productManager: project.product_manager,
-    reporterName: resolveActorLabel(bug.reporter_type, bug.reporter_id),
+    reporterName: bugWaitingLabel(bug),
     dispatch: dispatchLatest
       ? { status: dispatchLatest.status, detail: dispatchLatest.detail }
       : null,

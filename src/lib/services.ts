@@ -42,15 +42,20 @@ import {
   requirePermission,
 } from "./permissions";
 import { matchesProductManager } from "./product-manager-match";
+import {
+  actsAsReporter,
+  reporterStillPresent,
+  standInLabel,
+} from "./reporter-standin";
 import { claimStagedUploads } from "./staged";
 import {
   ACTION_LABEL,
   allowedActions,
-  isReporter,
   validateTransition,
   type TransitionAction,
 } from "./state-machine";
 import type {
+  ActorType,
   AnalyticsRange,
   ApiKeyRow,
   AttachmentRow,
@@ -1165,6 +1170,8 @@ export function transitionBug(
     asAdmin: gate.asAdmin,
     adminActions: gate.adminActions,
     requestInfoFrom: action === "provide_info" ? lastRequestInfoFrom(bugId) : undefined,
+    asReporter: actsAsReporter(identity, bug.project_id, bug.reporter_type, bug.reporter_id),
+    reporterGone: !reporterStillPresent(bug.reporter_type, bug.reporter_id),
   });
   if (!result.ok) throw new Error(result.error);
   if (files.length > 20) throw new Error("单条附件不能超过 20 个");
@@ -1273,7 +1280,7 @@ export function canAddSupplement(identity: Identity, bug: BugRow) {
   }
   return (
     (bug.status === "pending" || bug.status === "needs_product") &&
-    isReporter(identity, bug.reporter_type, bug.reporter_id)
+    actsAsReporter(identity, bug.project_id, bug.reporter_type, bug.reporter_id)
   );
 }
 
@@ -1289,7 +1296,7 @@ export function addBugSupplement(
     throw new Error(
       isProjectAdmin(identity, bug.project_id)
         ? "当前状态不能补充说明"
-        : "只有待处理或待产品经理确认时，原报障人才能补充说明；接单后请用要求补充流程"
+        : "只有待处理或待产品经理确认时，原报障人或接手人才能补充说明；接单后请用要求补充流程"
     );
   }
   const t = nowIso();
@@ -1335,8 +1342,20 @@ export function bugActions(identity: Identity, bug: BugRow) {
     bug.reporter_type,
     bug.reporter_id,
     gate.asAdmin,
-    gate.adminActions
+    gate.adminActions,
+    actsAsReporter(identity, bug.project_id, bug.reporter_type, bug.reporter_id)
   );
+}
+
+export function bugWaitingLabel(bug: {
+  project_id: number;
+  reporter_type: ActorType;
+  reporter_id: number;
+  reporter_label?: string;
+}) {
+  const reporterLabel =
+    bug.reporter_label || resolveActorLabel(bug.reporter_type, bug.reporter_id);
+  return standInLabel(bug.project_id, bug.reporter_type, bug.reporter_id, reporterLabel);
 }
 
 export function projectStats(
@@ -2038,6 +2057,29 @@ export function openBugCountsByProject(identity: Identity) {
       if (row.status === "awaiting_confirm") counts.awaitingConfirm = row.c;
       if (row.status === "needs_info") counts.needsInfo = row.c;
     }
+
+    const standInRows = getDb()
+      .prepare(
+        `SELECT id, project_id, reporter_type, reporter_id, status
+         FROM bugs
+         WHERE project_id IN (${userPlaceholders})
+           AND status IN ('awaiting_confirm', 'needs_info')`
+      )
+      .all(...userProjectIds) as {
+      id: number;
+      project_id: number;
+      reporter_type: ActorType;
+      reporter_id: number;
+      status: BugStatus;
+    }[];
+    for (const row of standInRows) {
+      if (row.reporter_type === reporterType && row.reporter_id === reporterId) continue;
+      if (!actsAsReporter(identity, row.project_id, row.reporter_type, row.reporter_id)) continue;
+      const counts = result[row.project_id];
+      if (!counts) continue;
+      if (row.status === "awaiting_confirm") counts.awaitingConfirm += 1;
+      if (row.status === "needs_info") counts.needsInfo += 1;
+    }
   }
 
   return result;
@@ -2142,6 +2184,25 @@ function isInboxKind(status: string): status is InboxKind {
 
 const INBOX_SELECT = `id, project_id, public_id, title, priority, status, updated_at`;
 
+function loadStandInInboxRows(identity: Identity, projectIds: number[]): InboxRow[] {
+  if (projectIds.length === 0) return [];
+  const placeholders = projectIds.map(() => "?").join(",");
+  const candidates = getDb()
+    .prepare(
+      `SELECT ${INBOX_SELECT}, reporter_type, reporter_id
+       FROM bugs
+       WHERE project_id IN (${placeholders})
+         AND status IN ('awaiting_confirm', 'invalid', 'needs_info')`
+    )
+    .all(...projectIds) as (InboxRow & {
+    reporter_type: ActorType;
+    reporter_id: number;
+  })[];
+  return candidates.filter((row) =>
+    actsAsReporter(identity, row.project_id, row.reporter_type, row.reporter_id)
+  );
+}
+
 function loadInboxRows(identity: Identity, projects: ProjectRow[]): InboxRow[] {
   if (projects.length === 0) return [];
   const ids = projects.map((project) => project.id);
@@ -2162,6 +2223,12 @@ function loadInboxRows(identity: Identity, projects: ProjectRow[]): InboxRow[] {
 
   const rows = personal.filter((row) => isInboxKind(row.status));
   const seen = new Set(rows.map((row) => row.id));
+  const standIn = loadStandInInboxRows(identity, ids);
+  for (const row of standIn) {
+    if (!isInboxKind(row.status) || seen.has(row.id)) continue;
+    seen.add(row.id);
+    rows.push(row);
+  }
   const adminIds = [...projectAdminIds(identity, ids)];
   if (adminIds.length > 0) {
     const adminPlaceholders = adminIds.map(() => "?").join(",");
@@ -2332,7 +2399,7 @@ export function listCloseInbox(identity: Identity): { fresh: Inbox; stale: Inbox
   const placeholders = ids.map(() => "?").join(",");
   const actorType = identity.kind === "user" ? "user" : "api_key";
   const actorId = identity.kind === "user" ? identity.userId : identity.apiKeyId;
-  const rows = getDb()
+  const own = getDb()
     .prepare(
       `SELECT ${INBOX_SELECT}
        FROM bugs
@@ -2342,6 +2409,13 @@ export function listCloseInbox(identity: Identity): { fresh: Inbox; stale: Inbox
          AND status IN ('awaiting_confirm', 'invalid', 'needs_info')`
     )
     .all(...ids, actorType, actorId) as InboxRow[];
+  const seen = new Set(own.map((row) => row.id));
+  const rows = [...own];
+  for (const row of loadStandInInboxRows(identity, ids)) {
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    rows.push(row);
+  }
   const notes = retestExcerpts(rows.filter((row) => row.status === "awaiting_confirm").map((row) => row.id));
   const now = Date.now();
   const fresh: InboxRow[] = [];

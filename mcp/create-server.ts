@@ -723,7 +723,7 @@ server.tool(
 
 server.tool(
   "confirm_fix",
-  "确认已修复：待确认 → 已确认。原报障人可以确认。报障人是 API Key 时，该项目的管理员也可以确认。人提交的单不能代确认。",
+  "确认已修复：待确认 → 已确认。原报障人可以确认。报障人是 API Key 时，该项目的管理员也可以确认。人提交的单在原报障人还在时不能代确认。原报障人已删除时，交给对得上账号的产品经理；产品经理对不上时交给项目管理员。",
   { bugId: z.number().int().positive(), note: transitionNote },
   async ({ bugId, note }) => {
     try {
@@ -736,7 +736,7 @@ server.tool(
 
 server.tool(
   "reject_fix",
-  "仍有问题：待确认 → 待处理（仅原报障人 Key，note 必填）",
+  "仍有问题：待确认 → 待处理（原报障人；原报障人已删除时由接手人处理，note 必填）",
   {
     bugId: z.number().int().positive(),
     note: z.string().min(1).describe("仍有问题说明（必填）"),
@@ -752,7 +752,7 @@ server.tool(
 
 server.tool(
   "accept_invalid",
-  "认可不属实：不属实 → 已认可（仅原报障人 Key，note 可选）。只在人明确说这张认可不属实时调用。已认可是终态。",
+  "认可不属实：不属实 → 已认可（原报障人；原报障人已删除时由接手人处理，note 可选）。只在人明确说这张认可不属实时调用。已认可是终态。",
   { bugId: z.number().int().positive(), note: transitionNote },
   async ({ bugId, note }) => {
     try {
@@ -765,7 +765,7 @@ server.tool(
 
 server.tool(
   "dispute_invalid",
-  "对不属实提出异议：不属实 → 待处理（仅原报障人 Key，note 必填）",
+  "对不属实提出异议：不属实 → 待处理（原报障人；原报障人已删除时由接手人处理，note 必填）",
   {
     bugId: z.number().int().positive(),
     note: z.string().min(1).describe("异议说明（必填）"),
@@ -781,7 +781,7 @@ server.tool(
 
 server.tool(
   "provide_info",
-  "补充材料：待补充 → 待处理（仅原报障人 Key，note 必填）。把补上的步骤、记录或结果写进说明。",
+  "补充材料：待补充 → 待处理（原报障人；原报障人已删除时由接手人处理，note 必填）。把补上的步骤、记录或结果写进说明。",
   {
     bugId: z.number().int().positive(),
     note: z.string().min(1).describe("补充说明（必填）。写清补上了什么。"),

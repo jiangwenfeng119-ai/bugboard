@@ -1,9 +1,9 @@
 import { getDb } from "./db";
 import { getHandbook } from "./handbook";
 import type { HandbookDecision } from "./handbook-text";
-import { getProject } from "./services";
+import { bugWaitingLabel, getProject } from "./services";
 import { shanghaiDateKey } from "./time";
-import type { BugStatus, Identity } from "./types";
+import type { ActorType, BugStatus, Identity } from "./types";
 
 export const INVALID_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 export const MIRROR_STALE_MS = 3 * 24 * 60 * 60 * 1000;
@@ -57,9 +57,14 @@ export function mirrorNotice(input: { updatedAt: string | null; hasRepo: boolean
   return `源码镜像停在 ${day}，问答可能对不上现在的代码。`;
 }
 
-export function waitingOn(bug: { status: string; reporter_label: string }) {
-  if (bug.status === "awaiting_confirm" || bug.status === "invalid") return `等 ${bug.reporter_label}`;
-  if (bug.status === "needs_info") return `等 ${bug.reporter_label} 补材料`;
+export function waitingOn(bug: {
+  status: string;
+  reporter_label: string;
+  waiting_label?: string;
+}) {
+  const who = bug.waiting_label?.trim() || bug.reporter_label;
+  if (bug.status === "awaiting_confirm" || bug.status === "invalid") return `等 ${who}`;
+  if (bug.status === "needs_info") return `等 ${who} 补材料`;
   return "";
 }
 
@@ -80,6 +85,7 @@ export type WorkBug = {
   title: string;
   status: BugStatus;
   reporter_label: string;
+  waiting_label?: string;
   created_at: string;
   updated_at: string;
 };
@@ -107,6 +113,7 @@ export function loadProjectWork(identity: Identity, projectId: number) {
   const rows = getDb()
     .prepare(
       `SELECT b.id, b.public_id, b.title, b.status, b.created_at, b.updated_at,
+              b.reporter_type, b.reporter_id,
               CASE
                 WHEN b.reporter_type = 'user' THEN COALESCE(u.username, '已删除用户 #' || b.reporter_id)
                 ELSE COALESCE('Key:' || k.name, '已删除 Key #' || b.reporter_id)
@@ -118,7 +125,18 @@ export function loadProjectWork(identity: Identity, projectId: number) {
          AND b.status IN ('pending','fixing','needs_info','ready_to_release','awaiting_confirm','needs_product','invalid')
        ORDER BY b.updated_at DESC, b.id DESC`
     )
-    .all(projectId) as WorkBug[];
+    .all(projectId) as (WorkBug & {
+    reporter_type: ActorType;
+    reporter_id: number;
+  })[];
+  for (const row of rows) {
+    row.waiting_label = bugWaitingLabel({
+      project_id: projectId,
+      reporter_type: row.reporter_type,
+      reporter_id: row.reporter_id,
+      reporter_label: row.reporter_label,
+    });
+  }
   const lanes = splitWorkBugs(rows);
   const invalid = splitInvalidByAge(lanes.invalid);
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();

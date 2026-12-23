@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { withAuth, json } from "@/lib/http";
 import {
   bugActions,
+  bugWaitingLabel,
   canAddSupplement,
   deleteBug,
   getAttachments,
@@ -46,6 +47,7 @@ export async function GET(
         statusLabel: STATUS_LABEL[bug.status],
         reporterLabel,
         reporterEmail,
+        waitingLabel: bugWaitingLabel({ ...bug, reporter_label: reporterLabel }),
         handlerLabel: getBugHandlerLabel(bug),
         reporterIsProductManager: matchesProductManager(
           reporterLabel,

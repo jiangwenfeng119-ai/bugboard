@@ -150,14 +150,28 @@ export function isReporter(
   return reporterType === "api_key" && reporterId === identity.apiKeyId;
 }
 
+function reporterActs(
+  identity: Identity,
+  reporterType: ActorType,
+  reporterId: number,
+  asReporter?: boolean
+) {
+  return asReporter ?? isReporter(identity, reporterType, reporterId);
+}
+
 function canConfirmFix(
   identity: Identity,
   reporterType: ActorType,
   reporterId: number,
-  asAdmin: boolean
+  asAdmin: boolean,
+  asReporter?: boolean
 ) {
-  if (isReporter(identity, reporterType, reporterId)) return true;
+  if (reporterActs(identity, reporterType, reporterId, asReporter)) return true;
   return asAdmin && reporterType === "api_key";
+}
+
+function reporterDeniedMessage(reporterGone?: boolean) {
+  return reporterGone ? "仅接手这张单的人可执行此操作" : "仅原报障人可执行此操作";
 }
 
 function mayAdmin(
@@ -181,13 +195,14 @@ export function allowedActions(
   reporterType: ActorType,
   reporterId: number,
   asAdmin: boolean,
-  adminActions?: ReadonlySet<TransitionAction>
+  adminActions?: ReadonlySet<TransitionAction>,
+  asReporter?: boolean
 ): TransitionAction[] {
-  const reporter = isReporter(identity, reporterType, reporterId);
+  const reporter = reporterActs(identity, reporterType, reporterId, asReporter);
   return TRANSITIONS.filter((t) => {
     if (!t.from.includes(status)) return false;
     if (t.action === "confirm_fix") {
-      if (!canConfirmFix(identity, reporterType, reporterId, asAdmin)) return false;
+      if (!canConfirmFix(identity, reporterType, reporterId, asAdmin, asReporter)) return false;
       if (reporter && !hasPermission(identity, "bugs.verify")) return false;
       return true;
     }
@@ -211,6 +226,8 @@ export function validateTransition(params: {
   asAdmin: boolean;
   adminActions?: ReadonlySet<TransitionAction>;
   requestInfoFrom?: BugStatus | null;
+  asReporter?: boolean;
+  reporterGone?: boolean;
 }): { ok: true; to: BugStatus } | { ok: false; error: string } {
   const spec = findTransition(params.action, params.from);
   if (!spec) {
@@ -226,26 +243,32 @@ export function validateTransition(params: {
         params.identity,
         params.reporterType,
         params.reporterId,
-        params.asAdmin
+        params.asAdmin,
+        params.asReporter
       )
     ) {
       return {
         ok: false,
         error:
-          params.reporterType === "api_key"
+          params.reporterType === "api_key" && !params.reporterGone
             ? "仅原报障人或该项目的管理员可确认 Agent 提交的报障"
-            : "仅原报障人可执行此操作",
+            : reporterDeniedMessage(params.reporterGone),
       };
     }
     if (
-      isReporter(params.identity, params.reporterType, params.reporterId) &&
+      reporterActs(
+        params.identity,
+        params.reporterType,
+        params.reporterId,
+        params.asReporter
+      ) &&
       !hasPermission(params.identity, "bugs.verify")
     ) {
       return { ok: false, error: "没有验收权限" };
     }
   } else if (spec.who === "reporter") {
-    if (!isReporter(params.identity, params.reporterType, params.reporterId)) {
-      return { ok: false, error: "仅原报障人可执行此操作" };
+    if (!reporterActs(params.identity, params.reporterType, params.reporterId, params.asReporter)) {
+      return { ok: false, error: reporterDeniedMessage(params.reporterGone) };
     }
     if (!mayReport(params.identity, spec.action)) {
       return {
