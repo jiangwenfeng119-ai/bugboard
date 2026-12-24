@@ -10,6 +10,11 @@ function gitOk(stdout = "") {
   return { code: 0, stdout, stderr: "" };
 }
 
+function askConfig(root: string, extra: Record<string, unknown> = {}) {
+  fs.mkdirSync(path.join(root, "EMH"), { recursive: true });
+  return { askRoot: root, projects: { EMH: path.join(root, "EMH") }, ...extra };
+}
+
 describe("ask runner", () => {
   it("clones when the mirror directory is missing", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
@@ -93,7 +98,7 @@ describe("ask runner", () => {
     };
     const pending = executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
       },
@@ -147,7 +152,7 @@ describe("ask runner", () => {
     };
     const result = await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_other"],
         callbackSecret: "whsec_test",
@@ -207,7 +212,7 @@ describe("ask runner", () => {
     };
     await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",
@@ -294,9 +299,10 @@ describe("ask runner", () => {
     fs.rmSync(real, { recursive: true, force: true });
   });
 
-  it("checks a defect in the mirror and does not open the real project", async () => {
+  it("checks a defect in the configured project directory", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
     const real = fs.mkdtempSync(path.join(os.tmpdir(), "real-repo-"));
+    fs.mkdirSync(path.join(real, ".git"));
     const events: { kind?: string; text?: string }[] = [];
     let cwd = "";
     let args: string[] = [];
@@ -314,7 +320,7 @@ describe("ask runner", () => {
     };
     const pending = executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root, { projects: { EMH: real } }),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",
@@ -347,8 +353,7 @@ describe("ask runner", () => {
     );
     const result = await pending;
     expect(result).toMatchObject({ sha: "abc1234" });
-    expect(cwd).toBe(path.join(fs.realpathSync(root), "EMH"));
-    expect(cwd.startsWith(fs.realpathSync(real))).toBe(false);
+    expect(cwd).toBe(fs.realpathSync(real));
     expect(args).toContain("--mode");
     expect(args[args.indexOf("--mode") + 1]).toBe("ask");
     expect(args).toContain("--workspace");
@@ -377,7 +382,7 @@ describe("ask runner", () => {
     };
     await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",
@@ -428,7 +433,7 @@ describe("ask runner", () => {
     };
     const result = await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",
@@ -477,7 +482,7 @@ describe("ask runner", () => {
     };
     const result = await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",
@@ -526,7 +531,7 @@ describe("ask runner", () => {
     };
     const result = await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",
@@ -573,7 +578,7 @@ describe("ask runner", () => {
     };
     const result = await executeAsk(
       {
-        askRoot: root,
+        ...askConfig(root),
         bugboardUrl: "http://127.0.0.1:3080",
         secrets: ["whsec_test"],
         callbackSecret: "whsec_test",

@@ -115,7 +115,7 @@ export default async function HandbookPage({
               基于 {codeGraph.sha.slice(0, 8)}
               {codeGraph.nodes > 0 ? ` · ${codeGraph.nodes} 个节点 · ${codeGraph.edges} 条边` : ""}
               {codeGraph.mirrorSha && codeGraph.mirrorSha !== codeGraph.sha
-                ? ` · 问答镜像已经是 ${codeGraph.mirrorSha.slice(0, 8)}，图谱还在上一次提交`
+                ? ` · 项目代码已经是 ${codeGraph.mirrorSha.slice(0, 8)}，图谱还在上一次提交`
                 : ""}
             </p>
             {codeGraph.hasHtml ? (
@@ -128,7 +128,7 @@ export default async function HandbookPage({
             <FeatureMapBody body={codeGraph.body} githubUrl={project.github_url} branch={project.default_branch} />
           </>
         ) : (
-          <p className="bb-muted">还没有。更新之后，这里按问答镜像的默认分支列出代码怎么连。</p>
+          <p className="bb-muted">还没有。更新之后，这里按项目目录里的代码列出怎么连。</p>
         )}
       </section>
 

@@ -262,11 +262,13 @@ export async function refreshProjectGraphs(config, projects, git = defaultGit, o
   for (const project of projects || []) {
     const code = String(project?.code || "");
     if (!/^[A-Z][A-Z0-9]{1,7}$/.test(code) || !allowed[code]) continue;
-    const dir = path.join(askRoot, code);
-    if (!fs.existsSync(path.join(dir, ".git"))) {
-      results.push({ code, error: "没有镜像" });
+    const configured = allowed[code];
+    const checkout = typeof configured === "string" ? path.resolve(configured.trim()) : "";
+    if (!checkout || !fs.existsSync(path.join(checkout, ".git"))) {
+      results.push({ code, error: "没有项目目录" });
       continue;
     }
+    const dir = fs.realpathSync(checkout);
     const head = git(dir, ["rev-parse", "HEAD"]);
     const sha = String(head?.stdout || "").trim();
     const refreshed = refreshCodeGraph({ askRoot, code, mirrorDir: dir, sha }, options.spawn);

@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { callbackAllowed, isFeatureMapPrompt } from "./ask-protocol.mjs";
-import { enqueueAsk, executeAsk, gitSync, syncConfiguredMirrors } from "./ask-runner.mjs";
+import { enqueueAsk, executeAsk, gitSync } from "./ask-runner.mjs";
 import { refreshProjectGraphs } from "./code-graph.mjs";
 
 export const MAX_BODY_BYTES = 1_000_000;
@@ -44,7 +44,7 @@ export function readConfig(env = process.env, cwd = process.cwd()) {
     secrets,
     cwd: env.WAKE_CWD || fromFile.cwd || "",
     projects: fromFile.projects || {},
-    askRoot: env.WAKE_ASK_ROOT || fromFile.askRoot || path.resolve(cwd, "ask-mirrors"),
+    askRoot: env.WAKE_ASK_ROOT || fromFile.askRoot || path.resolve(cwd, "ask-graphs"),
     bugboardUrl: env.BUGBOARD_URL || fromFile.bugboardUrl || "",
     releaseKey: env.BUGBOARD_RELEASE_KEY || fromFile.releaseKey || "",
     sessionFile: path.resolve(cwd, "wake.sessions.json"),
@@ -816,7 +816,7 @@ function main() {
   server.listen(port, bindHost, () => {
     console.log(`叫醒服务监听 http://${bindHost}:${port}/wake`);
     console.log(`Agent：${config.agent}。项目目录：${Object.keys(config.projects).join(", ") || config.cwd || "（还没配）"}`);
-    console.log(`问答镜像目录：${config.askRoot}`);
+    console.log(`代码图谱目录：${config.askRoot}`);
     setInterval(() => {
       void syncAskProjects(config);
     }, 24 * 60 * 60 * 1000).unref();
@@ -847,17 +847,12 @@ async function syncAskProjects(config) {
           defaultBranch: item.default_branch,
         }))
       : [];
-    const synced = syncConfiguredMirrors(config, projects, gitSync);
-    for (const item of synced) {
-      if (item.error) console.error(`问答镜像 ${item.code}：${item.error}`);
-      else console.log(`问答镜像 ${item.code} ${String(item.sha).slice(0, 7)}`);
-    }
     await resumeQueuedAsks(config);
     void refreshProjectGraphs(config, projects, gitSync).catch((error) => {
       console.error(error instanceof Error ? error.message : "更新代码图谱失败");
     });
   } catch (error) {
-    console.error(error instanceof Error ? error.message : "同步问答镜像失败");
+    console.error(error instanceof Error ? error.message : "核对提问和代码图谱失败");
   }
 }
 

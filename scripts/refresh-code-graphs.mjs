@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import path from "node:path";
-import { gitSync, syncConfiguredMirrors } from "./ask-runner.mjs";
+import { gitSync } from "./ask-runner.mjs";
 import { refreshProjectGraphs } from "./code-graph.mjs";
 import { readConfig } from "./wake-agent.mjs";
 
@@ -29,11 +29,6 @@ const projects = Array.isArray(data.projects)
     }))
   : [];
 const listed = only ? projects.filter((item) => item.code === only) : projects;
-const synced = syncConfiguredMirrors(config, listed, gitSync);
-for (const item of synced) {
-  if (item.error) console.error(`问答镜像 ${item.code}：${item.error}`);
-  else console.log(`问答镜像 ${item.code} ${String(item.sha).slice(0, 7)}`);
-}
 const results = await refreshProjectGraphs(config, listed, gitSync, { publishOnSkip: true });
 const failed = results.filter((item) => item.error || item.published === false);
 if (failed.length) process.exit(1);

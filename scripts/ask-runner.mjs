@@ -487,32 +487,10 @@ export async function executeAsk(config, payload, deps = {}) {
       typeof configured === "string" && configured.trim() && fs.existsSync(path.resolve(configured.trim()))
         ? fs.realpathSync(path.resolve(configured.trim()))
         : "";
-    // 有项目目录时和开发/修复同一套检出只读作答，不再另拷问答镜像；没有配置时仍用镜像。
-    const useProject = Boolean(projectDir);
-    const dir = useProject ? projectDir : path.join(askRoot, code);
-    if (useProject) {
-      await send({ kind: "status", text: "正在读取项目代码" });
-      synced = finishSha(dir, git, String(payload.project?.defaultBranch || ""));
-    } else {
-      await send({ kind: "status", text: "正在从远端同步代码" });
-      try {
-        synced = syncAskMirror(
-          {
-            dir,
-            askRoot,
-            githubUrl: payload.project?.githubUrl || "",
-            defaultBranch: payload.project?.defaultBranch || "",
-          },
-          git
-        );
-      } catch (error) {
-        const head = git(dir, ["rev-parse", "HEAD"]);
-        const sha = String(head?.stdout || "").trim();
-        if (!/^[0-9a-f]{7,64}$/i.test(sha)) throw error;
-        synced = { sha, branch: String(payload.project?.defaultBranch || "") };
-      }
-      if (mirrorHasMcp(dir)) throw new Error("问答目录里有 MCP 配置，已拒绝启动");
-    }
+    if (!projectDir) throw new Error("没有配置这个项目的目录");
+    const dir = projectDir;
+    await send({ kind: "status", text: "正在读取项目代码" });
+    synced = finishSha(dir, git, String(payload.project?.defaultBranch || ""));
     const probe = await send({ kind: "probe", mirrorSha: synced.sha, text: "" });
     if (probe?.json?.skip) return { skipped: true, sha: synced.sha };
     let prompt = String(payload.prompt || "");
@@ -551,7 +529,7 @@ export async function executeAsk(config, payload, deps = {}) {
       return { sha: synced.sha, fast: true };
     }
     if (mode === "deep") {
-      console.log(`问答 ${code} #${payload.runId} 对照镜像`);
+      console.log(`问答 ${code} #${payload.runId} 对照代码`);
       await send({ kind: "status", text: "正在对照项目代码", mirrorSha: synced.sha });
       const saved = await placeAskImages(dir, images, deps.fetch || fetch, config.bugboardUrl || "");
       prompt = appendDeepBrief({
