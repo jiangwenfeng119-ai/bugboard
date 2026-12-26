@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   appendDeepBrief,
   asksCapability,
+  clearEntryAnswer,
+  asksMenuEntry,
   askEnv,
   askGitSteps,
   askSearchTerms,
@@ -51,7 +53,7 @@ describe("ask protocol", () => {
     ]);
   });
 
-  it("fast-forwards a clean mirror and resets a dirty one", () => {
+  it("fast-forwards a clean mirror and refuses a dirty one", () => {
     const base = {
       githubUrl: "https://github.com/acme/app",
       defaultBranch: "main",
@@ -61,7 +63,7 @@ describe("ask protocol", () => {
       headBranch: "main",
     };
     expect(planAskMirror({ ...base, dirty: false, ahead: 0, behind: 2 }).action).toBe("ff");
-    expect(planAskMirror({ ...base, dirty: true, ahead: 0, behind: 0 }).action).toBe("reset");
+    expect(planAskMirror({ ...base, dirty: true, ahead: 0, behind: 0 })).toMatchObject({ action: "refuse", reason: /未提交/ });
     expect(planAskMirror({ ...base, githubUrl: "", dirty: false, ahead: 0, behind: 0 }).reason).toMatch(/没有代码仓/);
     expect(planAskMirror({ ...base, githubUrl: "file:///tmp/app", dirty: false, ahead: 0, behind: 0 }).action).toBe("refuse");
   });
@@ -569,7 +571,7 @@ describe("ask protocol", () => {
     expect(found).toContain("判断：已经有了");
     expect(found).not.toContain("这需要报障");
     expect(found).not.toContain("优先级：");
-    expect(chooseAskPath({ question, tableAnswer: found })).toBe("table");
+    expect(chooseAskPath({ question, tableAnswer: found })).toBe("deep");
     const missing = draftAskAnswer({
       question,
       documents: "",
@@ -582,7 +584,7 @@ describe("ask protocol", () => {
     expect(missing).not.toContain("做了什么、实际怎样");
     expect(missing).toContain("优先级：P3");
     expect(missing).toContain("附件：");
-    expect(chooseAskPath({ question, tableAnswer: missing })).toBe("table");
+    expect(chooseAskPath({ question, tableAnswer: missing })).toBe("deep");
     const scan = "开单点击扫码匹配，有没有扫码取消的功能？";
     expect(askSearchTerms(scan)).toContain("扫码取消");
     expect(askSearchTerms(scan)).toContain("扫码匹配");
@@ -596,7 +598,7 @@ describe("ask protocol", () => {
     expect(scanFound).toContain("「扫码取消」");
     expect(scanFound).toContain("判断：已经有了");
     expect(scanFound).not.toContain("这需要报障");
-    expect(chooseAskPath({ question: scan, tableAnswer: scanFound })).toBe("table");
+    expect(chooseAskPath({ question: scan, tableAnswer: scanFound })).toBe("deep");
     const scanMissing = draftAskAnswer({
       question: scan,
       documents: "",
@@ -606,11 +608,22 @@ describe("ask protocol", () => {
     expect(scanMissing).toContain("现在没有");
     expect(scanMissing).toContain("判断：建议报障");
     expect(scanMissing).not.toContain("做了什么、实际怎样");
-    expect(chooseAskPath({ question: scan, tableAnswer: scanMissing })).toBe("table");
+    expect(chooseAskPath({ question: scan, tableAnswer: scanMissing })).toBe("deep");
   });
 
-  it("keeps menu questions on the table and sends defects to the mirror", () => {
-    expect(chooseAskPath({ question: "考勤打卡在哪里" })).toBe("table");
+  it("only lets pure menu entry questions use the table when a route is found", () => {
+    expect(asksMenuEntry("考勤打卡在哪里")).toBe(true);
+    expect(asksMenuEntry("会员积分在哪里")).toBe(true);
+    expect(asksMenuEntry("按钮没反应")).toBe(false);
+    expect(asksMenuEntry("采购渠道可以编辑吗")).toBe(false);
+    expect(asksMenuEntry("会员积分在哪里可以看到明细")).toBe(false);
+    expect(asksMenuEntry("日志在哪里查看")).toBe(false);
+    expect(asksMenuEntry("这个功能是干什么的")).toBe(false);
+    expect(asksCapability("采购渠道可以编辑吗")).toBe(true);
+    expect(chooseAskPath({ question: "考勤打卡在哪里" })).toBe("deep");
+    expect(clearEntryAnswer("现在可以这样做：\n打开「考勤打卡」（\`/attendance/clock\`）\n判断：已经有了")).toBe(true);
+    expect(clearEntryAnswer("现在可以这样做：\n应用里能看到「考勤打卡」\n判断：已经有了")).toBe(false);
+    expect(clearEntryAnswer("现在可以这样做：\n打开「会员积分」 → 积分规则\n判断：已经有了")).toBe(true);
     expect(chooseAskPath({ question: "按钮没反应" })).toBe("deep");
     expect(chooseAskPath({ question: "用户手册在哪里", imageCount: 1 })).toBe("deep");
     expect(chooseAskPath({ question: "这个报障对应代码的哪里：登录页" })).toBe("deep");
@@ -748,7 +761,7 @@ describe("ask protocol", () => {
     expect(found).toContain("判断：已经有了");
     expect(found).not.toContain("这需要报障");
     expect(found).not.toContain("现在没有。这是新功能");
-    expect(chooseAskPath({ question, tableAnswer: found })).toBe("table");
+    expect(chooseAskPath({ question, tableAnswer: found })).toBe("deep");
   });
 
   it("treats 做了吗 as a capability check, not a defect draft", () => {
@@ -825,7 +838,7 @@ describe("ask protocol", () => {
     expect(thin).toContain("会员钱包");
     expect(thin).toContain("判断：没有把握");
     expect(thin).not.toContain("判断：已经有了");
-    expect(chooseAskPath({ question, tableAnswer: thin })).toBe("table");
+    expect(chooseAskPath({ question, tableAnswer: thin })).toBe("deep");
     expect(
       chooseAskPath({
         question,

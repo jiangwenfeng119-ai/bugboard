@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { EventEmitter } from "events";
 import fs from "fs";
+import { spawnSync } from "child_process";
 import os from "os";
 import path from "path";
 import { describe, expect, it } from "vitest";
@@ -8,6 +9,36 @@ import { enqueueAsk, executeAsk, syncAskMirror } from "../scripts/ask-runner.mjs
 
 function gitOk(stdout = "") {
   return { code: 0, stdout, stderr: "" };
+}
+
+function gitRepo(root: string) {
+  fs.mkdirSync(path.join(root, "EMH"), { recursive: true });
+  const dir = path.join(root, "EMH");
+  const run = (args: string[]) => {
+    const res = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    if (res.error) throw res.error;
+    return res;
+  };
+  run(["init", "-q"]);
+  run(["config", "user.email", "test@example.com"]);
+  run(["config", "user.name", "Test"]);
+  fs.writeFileSync(path.join(dir, "base.txt"), "base\n");
+  run(["add", "."]);
+  run(["commit", "-qm", "init"]);
+  fs.mkdirSync(path.join(dir, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(dir, ".git", "FETCH_HEAD"), "fresh\n");
+  return dir;
+}
+
+function commitAll(root: string) {
+  const dir = path.join(root, "EMH");
+  const run = (args: string[]) => {
+    const res = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    if (res.error) throw res.error;
+    return res;
+  };
+  run(["add", "."]);
+  run(["commit", "-qm", "update"]);
 }
 
 function askConfig(root: string, extra: Record<string, unknown> = {}) {
@@ -140,53 +171,76 @@ describe("ask runner", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("answers a question from file names without launching the agent", async () => {
+  it("answers a pure menu question from the route table without launching the agent", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "docs", "admin-user-manual-zh.md"),
+      ["| 页面 | 说明 |", "| --- | --- |", "| `/task-center/attendance` | **考勤打卡**（公司围栏上下班） |"].join("\n")
+    );
+    commitAll(root);
     const events: { kind?: string; text?: string }[] = [];
     let launched = false;
-    const git = (_cwd: string, args: string[]) => {
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return gitOk("abc1234\n");
-      if (args[0] === "ls-files") return gitOk("docs/user-manual.md\n");
-      if (args[0] === "grep") return gitOk("docs/user-manual.md:1:用户手册在文档目录\n");
-      return gitOk();
-    };
-    const result = await executeAsk(
-      {
-        ...askConfig(root),
-        bugboardUrl: "http://127.0.0.1:3080",
-        secrets: ["whsec_other"],
-        callbackSecret: "whsec_test",
+    const result = await executeAsk({ ...askConfig(root), bugboardUrl: "http://127.0.0.1:3080", secrets: ["whsec_test"] }, {
+      runId: 8,
+      callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+      prompt: "<question>\n考勤打卡在哪里\n</question>",
+      project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+    }, {
+      post: async (_url: string, body: string, signature: string) => {
+        events.push(JSON.parse(body));
+        expect(signature).toBe(createHmac("sha256", "whsec_test").update(body).digest("hex"));
+        return { status: 200, json: { skip: false } };
       },
-      {
-        runId: 8,
-        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
-        prompt: "项目上传的文档摘录：\n手册入口见 docs/user-manual.md\n用户的问题在 <question> 里\n<question>\n用户手册在哪里啊\n</question>",
-        project: {
-          code: "EMH",
-          githubUrl: "https://github.com/acme/emh",
-          defaultBranch: "release/1.0",
-        },
+      spawnAgent: () => {
+        launched = true;
+        throw new Error("不应该启动代理");
       },
-      {
-        git,
-        post: async (_url: string, body: string, signature: string) => {
-          events.push(JSON.parse(body));
-          expect(signature).toBe(createHmac("sha256", "whsec_test").update(body).digest("hex"));
-          return { status: 200, json: { skip: false } };
-        },
-        spawnAgent: () => {
-          launched = true;
-          throw new Error("不应该启动代理");
-        },
-      }
-    );
-    expect(result).toMatchObject({ fast: true, sha: "abc1234" });
+    });
+    expect(result).toMatchObject({ fast: true });
     expect(launched).toBe(false);
     const done = events.find((event) => event.kind === "done");
-    expect(done?.text).toContain("没有写清");
-    expect(done?.text).not.toContain("docs/user-manual.md");
-    expect(done?.text).toContain("判断：没有把握");
-    expect(events.some((event) => event.kind === "status" && event.text === "正在查应用里的入口")).toBe(true);
+    expect(done?.text).toContain("页面「考勤打卡」（/task-center/attendance）");
+    expect(done?.text).toContain("判断：已经有了");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("sends code-semantic questions to the agent even when the table has a match", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "docs", "admin-user-manual-zh.md"),
+      ["| 页面 | 说明 |", "| --- | --- |", "| `/task-center/attendance` | **考勤打卡**（公司围栏上下班） |"].join("\n")
+    );
+    commitAll(root);
+    let launched = false;
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    await executeAsk({ ...askConfig(root), bugboardUrl: "http://127.0.0.1:3080", secrets: ["whsec_test"] }, {
+      runId: 10,
+      callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+      prompt: "<question>\n开采购退货单里面，采购渠道可以自己编辑吗\n</question>",
+      project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+    }, {
+      post: async () => ({ status: 200, json: { skip: false } }),
+      spawnAgent: () => {
+        launched = true;
+        setImmediate(() => {
+          child.stdout.emit("data", `${JSON.stringify({ type: "result", result: "判断：已经有了" })}\n`);
+          child.emit("close", 0);
+        });
+        return child;
+      },
+    });
+    expect(launched).toBe(true);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -400,6 +454,8 @@ describe("ask runner", () => {
         post: async () => ({ status: 200, json: { skip: false } }),
         spawnAgent: (_command: string, argv: string[]) => {
           prompt = argv[argv.length - 1] || "";
+          expect(fs.existsSync(path.join(root, ".ask-inbox", "run-22", "shot.png"))).toBe(true);
+          expect(fs.existsSync(path.join(root, "EMH", ".ask-inbox"))).toBe(false);
           setImmediate(() => {
             child.stdout.emit(
               "data",
@@ -411,8 +467,9 @@ describe("ask runner", () => {
         },
       }
     );
-    expect(prompt).toContain(".ask-inbox/shot.png");
-    expect(fs.existsSync(path.join(root, "EMH", ".ask-inbox", "shot.png"))).toBe(true);
+    expect(prompt).toContain(path.join(root, ".ask-inbox", "run-22", "shot.png"));
+    expect(fs.existsSync(path.join(root, ".ask-inbox"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "EMH", ".ask-inbox"))).toBe(false);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -490,7 +547,7 @@ describe("ask runner", () => {
       {
         runId: 26,
         callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
-        prompt: "<question>\n用户手册在哪里啊\n</question>",
+        prompt: "<question>\n按钮没反应\n</question>",
         project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
       },
       {
@@ -503,11 +560,23 @@ describe("ask runner", () => {
           return { status: 200, json: { skip: false } };
         },
         spawnAgent: () => {
-          throw new Error("不应该启动代理");
+          const child = new EventEmitter() as EventEmitter & {
+            stdout: EventEmitter;
+            stderr: EventEmitter;
+            kill: (signal?: string) => void;
+          };
+          child.stdout = new EventEmitter();
+          child.stderr = new EventEmitter();
+          child.kill = () => child.emit("close", 0);
+          setImmediate(() => {
+            child.stdout.emit("data", `${JSON.stringify({ type: "result", result: "判断：建议报障" })}\n`);
+            child.emit("close", 0);
+          });
+          return child;
         },
       }
     );
-    expect(result).toMatchObject({ fast: true, sha: "abc1234" });
+    expect(result).toMatchObject({ sha: "abc1234" });
     expect(posts).toBeGreaterThanOrEqual(3);
     expect(events.some((event) => event.kind === "done")).toBe(true);
     expect(events.some((event) => event.kind === "failed" && event.text === "fetch failed")).toBe(false);
@@ -615,6 +684,131 @@ describe("ask runner", () => {
     expect(done?.text).toContain("判断：已经有了");
     expect(done?.text).toContain("调拨允许 0 成本商品");
     expect(done?.text).not.toContain("代码对照没有在时限内完成。");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("preserves pre-existing developer edits and only rolls back agent mutations", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "src", "tracked.ts"), "original\n");
+    fs.writeFileSync(path.join(dir, "src", "clean.ts"), "clean\n");
+    commitAll(root);
+    const beforeHead = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+    fs.writeFileSync(path.join(dir, "src", "tracked.ts"), "dev dirty\n");
+    fs.writeFileSync(path.join(dir, "src", "developer-untracked.ts"), "dev untracked\n");
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    const result = await executeAsk(
+      { ...askConfig(root), bugboardUrl: "http://127.0.0.1:3080", secrets: ["whsec_test"] },
+      {
+        runId: 41,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n按钮没反应\n</question>",
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+      },
+      {
+        post: async () => ({ status: 200, json: { skip: false } }),
+        spawnAgent: () => {
+          setImmediate(() => {
+            fs.writeFileSync(path.join(dir, "src", "tracked.ts"), "agent changed dirty\n");
+            fs.writeFileSync(path.join(dir, "src", "clean.ts"), "agent changed clean\n");
+            fs.writeFileSync(path.join(dir, "src", "agent-new.ts"), "agent new untracked\n");
+            child.stdout.emit(
+              "data",
+              `${JSON.stringify({ type: "result", result: "判断：建议报障" })}\n`
+            );
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(result.sha).toBe(beforeHead);
+    expect(fs.readFileSync(path.join(dir, "src", "clean.ts"), "utf8")).toBe("clean\n");
+    expect(fs.existsSync(path.join(dir, "src", "agent-new.ts"))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, "src", "developer-untracked.ts"), "utf8")).toBe("dev untracked\n");
+    // 原本已有脏状态的文件跳过清理，不会重置成 HEAD
+    expect(fs.readFileSync(path.join(dir, "src", "tracked.ts"), "utf8")).toBe("agent changed dirty\n");
+    const afterHead = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+    expect(afterHead).toBe(beforeHead);
+    const branch = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+    expect(branch).not.toBe("HEAD");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("does not reset or clean the shared checkout when it is already dirty", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    spawnSync("git", ["remote", "add", "origin", "git@github.com:acme/emh.git"], { cwd: dir, encoding: "utf8" });
+    fs.writeFileSync(path.join(dir, "developer-edit.ts"), "dev dirty\n");
+    let threw = false;
+    try {
+      syncAskMirror({ dir, askRoot: root, githubUrl: "https://github.com/acme/emh", defaultBranch: "main" });
+    } catch (error) {
+      threw = true;
+      expect(String(error)).toMatch(/未提交/);
+    }
+    expect(threw).toBe(true);
+    expect(fs.readFileSync(path.join(dir, "developer-edit.ts"), "utf8")).toBe("dev dirty\n");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("never resets the branch, never writes exclude, and keeps images outside the checkout", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    fs.writeFileSync(path.join(dir, "tracked.txt"), "dev dirty\n");
+    const headBefore = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+    const branchBefore = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+    const exclusion = path.join(dir, ".git", "info", "exclude");
+    const excludeBefore = fs.existsSync(exclusion) ? fs.readFileSync(exclusion, "utf8") : "";
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    let launchedPrompt = "";
+    await executeAsk(
+      { ...askConfig(root), bugboardUrl: "http://127.0.0.1:3080", secrets: ["whsec_test"] },
+      {
+        runId: 77,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n审批页面在哪呢\n</question>",
+        images: [{ name: "shot.png", url: "http://127.0.0.1:3080/api/ask-images/77/shot.png" }],
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+      },
+      {
+        fetch: async () => ({ ok: true, arrayBuffer: async () => Uint8Array.from([1, 2, 3]) }),
+        post: async () => ({ status: 200, json: { skip: false } }),
+        spawnAgent: (_command: string, argv: string[]) => {
+          launchedPrompt = argv[argv.length - 1] || "";
+          expect(fs.existsSync(path.join(root, ".ask-inbox", "run-77", "shot.png"))).toBe(true);
+          expect(fs.existsSync(path.join(dir, ".ask-inbox"))).toBe(false);
+          setImmediate(() => {
+            fs.writeFileSync(path.join(dir, "tracked.txt"), "agent changed\n");
+            child.stdout.emit("data", `${JSON.stringify({ type: "result", result: "判断：已经有了" })}\n`);
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(launchedPrompt).toContain(path.join(root, ".ask-inbox", "run-77", "shot.png"));
+    expect(fs.existsSync(path.join(root, ".ask-inbox"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".ask-inbox"))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, "tracked.txt"), "utf8")).toBe("agent changed\n");
+    expect(spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim()).toBe(headBefore);
+    expect(spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim()).toBe(branchBefore);
+    expect(fs.existsSync(exclusion) ? fs.readFileSync(exclusion, "utf8") : "").toBe(excludeBefore);
     fs.rmSync(root, { recursive: true, force: true });
   });
 

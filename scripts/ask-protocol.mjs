@@ -74,8 +74,11 @@ export function planAskMirror(input) {
   const head = String(input.headBranch || "").trim();
   const target = branch || head;
   if (!target) return { action: "refuse", reason: "项目没有默认分支" };
-  if (input.dirty || input.ahead > 0 || (branch && head && head !== branch)) {
-    return { action: "reset", branch: target };
+  if (input.dirty) {
+    return { action: "refuse", reason: "项目目录有未提交改动，问答只读，不同步也不重置" };
+  }
+  if (input.ahead > 0 || (branch && head && head !== branch)) {
+    return { action: "refuse", reason: "项目目录不在默认分支或有本地提交，问答只读，不改动分支" };
   }
   if (input.behind > 0) return { action: "ff", branch: target };
   return { action: "ready", branch: target };
@@ -98,15 +101,7 @@ export function askGitSteps(plan, dir, askRoot) {
       { cwd: dir, args: ["pull", "--ff-only", "origin", plan.branch] },
     ];
   }
-  if (plan.action === "reset") {
-    const remote = `origin/${plan.branch}`;
-    return [
-      { cwd: dir, args: ["fetch", "origin"] },
-      { cwd: dir, args: ["checkout", "-B", plan.branch, remote] },
-      { cwd: dir, args: ["reset", "--hard", remote] },
-      { cwd: dir, args: ["clean", "-fd"] },
-    ];
-  }
+  // 共享开发目录只读：不再生成 checkout -B / reset --hard / clean -fd。
   return [];
 }
 
@@ -375,23 +370,37 @@ function whereAnswerIsConcrete(answer) {
   return false;
 }
 
+const ENTRY_WHERE =
+  /在哪里|在哪|在哪儿|哪儿|在哪个(?:页面|菜单|模块|入口|地方)|在什么地方|什么位置|怎么找|入口在哪|菜单在哪|页面在哪|手册在哪/;
+const ENTRY_SEMANTIC =
+  /怎么(?!找)|如何|为什么|吗|是否|能不能|可不可以|能够[\s\S]{0,12}吗|可以[\s\S]{0,12}吗|有没有|有无|是不是|会不会|会成功吗|会失败吗|失败|报错|异常|错误|无反应|没反应|打不开|坏了|无法|不能|应该[\s\S]{0,40}(?:却|但是|但)|哪个文件|哪些文件|什么文件|哪个函数|谁调用|调用关系|实现在哪|代码在哪|定义在哪|对照代码|对应代码|作用|用途|什么意思|是什么意思|干什么|干嘛|叫什么|导出|导入|打印|编辑|修改|删除|新增|创建|提交|保存|上传|下载|同步|审批|处理|计算|发送|收款|支付|操作|使用|填写|看到|查看|显示|明细|记录|列表|详情/;
+
+/** 只认纯菜单/手册入口位置查询，不带任何代码语义。 */
+export function asksMenuEntry(question) {
+  const text = String(question || "").trim();
+  if (!text) return false;
+  if (asksCodePlace(text) || looksLikeDefect(text) || asksCapability(text)) return false;
+  if (asksBehaviorConfirm(text) || asksExplanation(text) || asksExistence(text)) return false;
+  if (ENTRY_SEMANTIC.test(text)) return false;
+  return ENTRY_WHERE.test(text);
+}
+
+export function clearEntryAnswer(answer) {
+  const text = String(answer || "").trim();
+  if (!text) return false;
+  if (!/^现在可以这样做：/m.test(text) && !/^功能地图在这个项目的「手册」页/m.test(text) && !/^代码图谱在这个项目的「手册」页/m.test(text)) {
+    return false;
+  }
+  if (!/判断：已经有了\s*$/m.test(text)) return false;
+  if (/判断：没有把握|判断：建议报障|现在没有|这需要报障|这是现有功能坏了/.test(text)) return false;
+  return whereAnswerIsConcrete(text);
+}
+
 export function chooseAskPath({ question, imageCount = 0, tableAnswer = "" }) {
   const text = String(question || "");
   if (Number(imageCount) > 0) return "deep";
-  if (/对照代码|对应代码/.test(text)) return "deep";
-  if (looksLikeDefect(text)) return "deep";
-  if (asksCapability(text)) return clearExistenceAnswer(tableAnswer) ? "table" : "deep";
-  if (asksBehaviorConfirm(text) || asksExplanation(text)) return "deep";
-  if (asksExistence(text)) return clearExistenceAnswer(tableAnswer) ? "table" : "deep";
-  if (/应该[\s\S]{0,40}(却|但是|但)/.test(text)) return "deep";
-  if (
-    /在哪里|在哪|怎么找|怎么看|怎么进|哪儿/.test(text) &&
-    /判断：已经有了/.test(tableAnswer) &&
-    !whereAnswerIsConcrete(tableAnswer)
-  ) {
-    return "deep";
-  }
-  return "table";
+  if (!asksMenuEntry(text)) return "deep";
+  return clearEntryAnswer(tableAnswer) ? "table" : "deep";
 }
 
 const ASK_PROMPT_LEAK_LINE =
@@ -483,7 +492,7 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
   const table = String(tableAnswer || "").trim();
   if (table) lines.push("", "查表先找到这些，只供对照，以代码和图片为准：", table);
   const paths = (imagePaths || []).map((item) => String(item || "").trim()).filter(Boolean);
-  if (paths.length) lines.push("", "图片在工作区里，请打开这些文件看画面：", ...paths);
+  if (paths.length) lines.push("", "图片在项目外的问答临时目录，请打开这些文件看画面：", ...paths);
   if (imagesOmitted) lines.push("还有图片没能带上。");
   const graph = String(graphNote || "").trim();
   if (graph) lines.push("", "代码图谱查到这些，先读这些文件：", graph);
