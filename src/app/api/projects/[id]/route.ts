@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { withAuth, json } from "@/lib/http";
 import { getHandbook } from "@/lib/handbook";
 import { listProjectDocuments } from "@/lib/project-documents";
+import { listEnvironments } from "@/lib/project-environments";
+import { knowledgeCount } from "@/lib/project-knowledge";
 import { toPublicProject } from "@/lib/project-logo";
 import { profilePatchFromBody } from "@/lib/project-profile";
 import { deleteProject, getProject, updateProject } from "@/lib/services";
@@ -18,6 +20,14 @@ export async function GET(
     const project = getProject(identity, projectId);
     return json({
       project: { ...toPublicProject(project), handbook: getHandbook(projectId) },
+      environments: listEnvironments(projectId).map((env) => ({
+        id: env.id,
+        name: env.name,
+        kind: env.kind,
+        url: env.url,
+        is_default: env.is_default,
+      })),
+      knowledgeCount: knowledgeCount(projectId),
       documents: listProjectDocuments(identity, projectId),
     });
   });

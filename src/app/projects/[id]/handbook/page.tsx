@@ -1,8 +1,6 @@
 import Link from "next/link";
 import {
-  IconBook,
   IconCircleCheck,
-  IconFolder,
   IconMap,
   IconNodes,
   IconSearch,
@@ -13,20 +11,20 @@ import { SectionTitle } from "@/components/SectionTitle";
 import { HandbookSection } from "./HandbookSection";
 import { ProductOverview } from "./ProductOverview";
 import { FreshnessBand } from "./ProductFreshness";
-import { getHandbook } from "@/lib/handbook";
+import { EnvironmentCards } from "./EnvironmentCards";
+import { KnowledgeList } from "./KnowledgeList";
+import { ConfirmedPracticesList } from "./ConfirmedPracticesList";
 import { conclusionLabel } from "@/lib/handbook-text";
 import { hasPermission } from "@/lib/permissions";
-import { profileFromRow } from "@/lib/project-profile";
-import { listProjectDocuments } from "@/lib/project-documents";
+import { productOverview } from "@/lib/product-center";
 import { projectHasLogo } from "@/lib/project-logo";
 import { getProject } from "@/lib/services";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime } from "@/lib/time";
-import { listAskGaps, readFeatureMap } from "@/lib/ask-store";
 import { readCodeGraph } from "@/lib/code-graph-store";
+import { readFeatureMap } from "@/lib/ask-store";
 import { reportExcerpt } from "@/lib/code-graph-text";
 import { listTestHandbook } from "@/lib/test-handbook";
-import { computeProductFreshness } from "@/lib/product-freshness";
 import { FeatureMapBody } from "./FeatureMapBody";
 import { RefreshFeatureMap } from "./RefreshFeatureMap";
 import { RefreshCodeGraph } from "./RefreshCodeGraph";
@@ -42,129 +40,73 @@ export default async function HandbookPage({
   const { id } = await params;
   const projectId = Number(id);
   const project = getProject(identity, projectId);
-  const handbook = getHandbook(projectId);
+  const data = productOverview(identity, projectId);
   const canEdit = hasPermission(identity, "handbook.edit");
   const featureMap = readFeatureMap(identity, projectId);
+  const featureMapBody = featureMap?.body || data.featureMapBody || "";
   const codeGraph = readCodeGraph(identity, projectId);
-  const gaps = listAskGaps(identity, projectId);
-  const profile = profileFromRow(project);
-  const documents = listProjectDocuments(identity, projectId);
+  const profile = data.profile;
   const testHandbook = listTestHandbook(identity, projectId);
   const stepCount = testHandbook.flows.reduce((sum, flow) => sum + flow.steps.length, 0);
-  const freshnessNotes = computeProductFreshness({
-    project,
-    usage: handbook.usage,
-    documents,
-    codeGraph,
-  });
-
-  const legacyEnvironments = [
-    { key: "dev_url", label: "开发环境", value: profile.dev_url, kind: "dev" as const },
-    { key: "test_url", label: "测试环境", value: profile.test_url, kind: "test" as const },
-    { key: "prod_url", label: "生产环境", value: profile.prod_url, kind: "prod" as const },
-  ].filter((item) => item.value.trim());
-  const defaultEnv = profile.verify_env;
+  const historyCount = data.knowledge.filter((item) => item.category === "history").length;
 
   return (
     <div className="bb-handbook">
-      <FreshnessBand notes={freshnessNotes} />
+      <FreshnessBand notes={data.freshness.staleNotes} />
 
       <ProductOverview
         projectId={projectId}
-        name={project.name}
-        code={project.code}
-        description={project.description}
+        name={data.project.name}
+        code={data.project.code}
+        description={data.project.description}
         hasLogo={projectHasLogo(project)}
-        updatedAt={project.updated_at}
+        updatedAt={data.project.updated_at}
         profile={profile}
-        documents={documents}
+        documents={data.documents}
         canEdit={canEdit}
       />
 
-      <section className="bb-card bb-section-card">
-        <SectionTitle icon={<IconFolder size={16} />}>环境</SectionTitle>
-        {legacyEnvironments.length === 0 && !profile.design_url && !profile.docs_url && documents.length === 0 ? (
-          <p className="bb-muted">还没有填写环境地址，也没有上传设计稿或需求文档。</p>
-        ) : (
-          <>
-            {legacyEnvironments.length > 0 ? (
-              <div className="bb-env-cards">
-                {legacyEnvironments.map((env) => (
-                  <article
-                    key={env.key}
-                    className={`bb-card bb-env-card${defaultEnv === env.kind ? " is-default" : ""}`}
-                  >
-                    <div className="bb-env-head">
-                      <h3>{env.label}</h3>
-                      {defaultEnv === env.kind ? <span className="bb-badge">默认验收</span> : null}
-                    </div>
-                    <p>
-                      <a className="bb-ask-link" href={env.value} target="_blank" rel="noreferrer">
-                        {env.value}
-                      </a>
-                    </p>
-                  </article>
-                ))}
-              </div>
-            ) : null}
-            {profile.design_url || profile.docs_url ? (
-              <dl className="bb-profile-grid">
-                {profile.design_url ? (
-                  <>
-                    <dt>设计稿</dt>
-                    <dd>
-                      <a href={profile.design_url} target="_blank" rel="noreferrer">
-                        {profile.design_url}
-                      </a>
-                    </dd>
-                  </>
-                ) : null}
-                {profile.docs_url ? (
-                  <>
-                    <dt>需求文档</dt>
-                    <dd>
-                      <a href={profile.docs_url} target="_blank" rel="noreferrer">
-                        {profile.docs_url}
-                      </a>
-                    </dd>
-                  </>
-                ) : null}
-              </dl>
-            ) : null}
-            {documents.length > 0 ? (
-              <ul className="bb-doc-list">
-                {documents.map((doc) => (
-                  <li key={doc.id}>
-                    <a href={`/api/projects/${projectId}/documents/${doc.id}`} target="_blank" rel="noreferrer">
-                      {doc.kind === "design" ? "设计稿" : "需求文档"} · {doc.filename}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </>
-        )}
-      </section>
+      <EnvironmentCards
+        projectId={projectId}
+        environments={data.environments}
+        profile={profile}
+        documents={data.documents}
+        canEdit={canEdit}
+      />
 
       <section className="bb-card bb-section-card bb-product-group">
-        <SectionTitle icon={<IconBook size={16} />}>知识</SectionTitle>
+        <SectionTitle icon={<IconStamp size={16} />}>知识</SectionTitle>
         <div className="bb-product-knowledge">
+          {historyCount > 0 ? (
+            <p className="bb-muted">
+              已从手册自动迁出 {historyCount} 条历史自动条目到下方「知识条目」的「历史记录」，手写正文不再占用这些条目。
+            </p>
+          ) : null}
           <HandbookSection
             projectId={projectId}
             title="现在怎么用"
-            icon={<IconBook size={16} />}
+            icon={<IconStamp size={16} />}
             field="usage"
-            value={handbook.usage}
+            value={data.handbook.usage}
+            canEdit={canEdit}
+          />
+          <ConfirmedPracticesList
+            projectId={projectId}
+            practices={data.handbook.confirmedPractices}
+          />
+          <KnowledgeList
+            projectId={projectId}
+            items={data.knowledge}
             canEdit={canEdit}
           />
           <section className="bb-card bb-section-card">
             <div className="bb-section-head">
               <SectionTitle icon={<IconStamp size={16} />}>产品决定</SectionTitle>
             </div>
-            {handbook.decisions.length === 0 ? (
+            {data.handbook.decisions.length === 0 ? (
               <p className="bb-muted">还没有产品决定。点可以做或不做之后会出现在这里。</p>
             ) : (
-              handbook.decisions.map((decision) => (
+              data.handbook.decisions.map((decision) => (
                 <article key={decision.id} className="bb-handbook-decision">
                   <p className="bb-muted">
                     {formatDateTime(decision.created_at)}
@@ -193,7 +135,7 @@ export default async function HandbookPage({
             title="给 Agent 的边界"
             icon={<IconShield size={16} />}
             field="boundaries"
-            value={handbook.boundaries}
+            value={data.handbook.boundaries}
             canEdit={canEdit}
           />
           <HandbookSection
@@ -201,7 +143,7 @@ export default async function HandbookPage({
             title="验收与上线"
             icon={<IconCircleCheck size={16} />}
             field="release_notes"
-            value={handbook.release_notes}
+            value={data.handbook.release_notes}
             canEdit={canEdit}
           />
         </div>
@@ -216,9 +158,9 @@ export default async function HandbookPage({
           </div>
           {featureMap ? (
             <FeatureMapBody
-              body={featureMap.body}
-              githubUrl={project.github_url}
-              branch={project.default_branch}
+              body={featureMapBody}
+              githubUrl={profile.github_url}
+              branch={profile.default_branch}
             />
           ) : (
             <p className="bb-muted">还没有。更新之后，这里按当前默认分支列出模块和入口。</p>
@@ -252,15 +194,15 @@ export default async function HandbookPage({
             ) : null}
             <FeatureMapBody
               body={reportExcerpt(codeGraph.body, 1500)}
-              githubUrl={project.github_url}
-              branch={project.default_branch}
+              githubUrl={profile.github_url}
+              branch={profile.default_branch}
             />
             <details className="bb-code-graph-full">
               <summary>展开全文</summary>
               <FeatureMapBody
                 body={codeGraph.body}
-                githubUrl={project.github_url}
-                branch={project.default_branch}
+                githubUrl={profile.github_url}
+                branch={profile.default_branch}
               />
             </details>
           </section>
@@ -278,11 +220,11 @@ export default async function HandbookPage({
           </section>
         ) : null}
 
-        {gaps.length > 0 ? (
+        {data.askGaps.length > 0 ? (
           <section className="bb-card bb-section-card">
             <SectionTitle icon={<IconSearch size={16} />}>最近被判断为还没有的功能</SectionTitle>
             <ul className="bb-ask-gaps">
-              {gaps.map((gap) => (
+              {data.askGaps.map((gap) => (
                 <li key={gap.question}>
                   {gap.question}
                   <span>{gap.count} 次</span>

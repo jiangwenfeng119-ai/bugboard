@@ -421,7 +421,8 @@ export function knowledgeLiteByProject(projectId: number): KnowledgeLite[] {
   const rows = getDb()
     .prepare(
       `SELECT id, category, title, body, updated_at
-       FROM project_knowledge WHERE project_id = ?
+       FROM project_knowledge
+       WHERE project_id = ? AND category != 'history'
        ORDER BY updated_at DESC, id DESC`
     )
     .all(projectId) as KnowledgeLite[];

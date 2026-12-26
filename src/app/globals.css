@@ -7538,6 +7538,125 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   font-size: 0.875rem;
 }
 
+.bb-env-docs {
+  margin-top: 0.85rem;
+}
+
+.bb-env-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bb-env-form h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.bb-env-form-fields {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.bb-confirmed-practices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.bb-confirmed-practices li a {
+  color: inherit;
+  display: block;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  text-decoration: none;
+}
+
+.bb-confirmed-practices li a:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent-strong);
+}
+
+.bb-knowledge-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.bb-knowledge-toolbar .bb-select {
+  width: 10rem;
+}
+
+.bb-knowledge-toolbar .bb-input {
+  flex: 1 1 14rem;
+}
+
+.bb-knowledge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bb-knowledge-item {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.bb-knowledge-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.bb-knowledge-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.bb-knowledge-body {
+  margin: 0.45rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.bb-knowledge-refs {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.bb-knowledge-form {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 12px;
+  background: #fff;
+}
+
+.bb-knowledge-form h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.bb-knowledge-form-fields {
+  display: grid;
+  gap: 0.35rem;
+}
+
 .bb-code-graph-full {
   margin-top: 0.75rem;
 }
