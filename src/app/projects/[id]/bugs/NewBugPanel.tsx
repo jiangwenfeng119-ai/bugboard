@@ -45,11 +45,15 @@ export function NewBugPanel({
   repoUrl = "",
   branch = "",
   initialDraftId = null,
+  canSaveKnowledge = false,
+  viewerLabel = "",
 }: {
   projectId: number;
   repoUrl?: string;
   branch?: string;
   initialDraftId?: number | null;
+  canSaveKnowledge?: boolean;
+  viewerLabel?: string;
 }) {
   const router = useRouter();
   const titleId = useId();
@@ -457,6 +461,8 @@ export function NewBugPanel({
             branch={branch}
             files={files}
             controlledThreadId={threadId}
+            canSaveKnowledge={canSaveKnowledge}
+            viewerLabel={viewerLabel}
             seed={unsentQuestion}
             onQuestion={setUnsentQuestion}
             onActivity={(activity) => setAsked(activity.asked)}

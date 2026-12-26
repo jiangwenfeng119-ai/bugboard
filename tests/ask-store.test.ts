@@ -273,6 +273,59 @@ describe("ask store", () => {
     expect(gaps[0]).toMatchObject({ question: "有导出工资条吗", count: 1 });
   });
 
+  it("feeds environment cards, confirmed practices, and knowledge into the ask prompt", async () => {
+    const projectId = await seed();
+    const { getDb } = await import("../src/lib/db");
+    const { setAskFetchForTests, startAsk } = await import("../src/lib/ask-store");
+    const { createEnvironment } = await import("../src/lib/project-environments");
+    const { createKnowledge } = await import("../src/lib/project-knowledge");
+    const now = "2026-12-01T10:00:00.000Z";
+
+    createEnvironment(admin, projectId, {
+      name: "测试台",
+      kind: "test",
+      url: "https://test.example.com",
+      is_default: true,
+    });
+    createKnowledge(admin, projectId, {
+      category: "rule",
+      title: "积分规则",
+      body: "积分每天零点刷新。",
+    });
+    const bugId = Number(
+      getDb()
+        .prepare(
+          `INSERT INTO bugs (project_id, public_id, title, body, priority, status, reporter_type, reporter_id, created_at, updated_at)
+           VALUES (?, 'EMH261201001', '积分不刷新', '', 'p2', 'confirmed', 'user', 1, ?, ?)`
+        )
+        .run(projectId, now, now).lastInsertRowid
+    );
+    getDb()
+      .prepare(
+        `INSERT INTO bug_status_events (bug_id, actor_type, actor_id, kind, from_status, to_status, note, created_at)
+         VALUES (?, 'user', 1, 'transition', 'awaiting_confirm', 'confirmed', '', ?)`
+      )
+      .run(bugId, now);
+
+    let prompt = "";
+    setAskFetchForTests(async (_url, init) => {
+      prompt = JSON.parse(String(init?.body)).prompt as string;
+      return new Response("{}", { status: 202 });
+    });
+    await startAsk(
+      admin,
+      projectId,
+      { question: "积分每天怎么刷新", threadId: "threadask51" },
+      "http://127.0.0.1:3080/api/ask/callback"
+    );
+    expect(prompt).toContain("项目环境（以环境卡为准，agent_notes 里冲突的说法以这里为准）：");
+    expect(prompt).toContain("- 测试台（test，默认验收）：https://test.example.com");
+    expect(prompt).toContain("已确认的做法（由已验收报障汇总，同一功能以最新一条为准，原文在项目「产品」页）：");
+    expect(prompt).toContain("EMH261201001 积分不刷新");
+    expect(prompt).toContain("项目知识（只作对照，与代码冲突时以代码为准）：");
+    expect(prompt).toContain("「积分规则」（规则）：积分每天零点刷新。");
+  });
+
   it("lists the same thread so a closed page can resume", async () => {
     const { startAsk, acceptAskCallback, listAskThread, setAskFetchForTests } = await import("../src/lib/ask-store");
     const projectId = await seed();

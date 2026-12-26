@@ -109,6 +109,8 @@ export default async function BugsPage({
   const identity = await requireUser();
   const isAdmin = hasPermission(identity, "projects.all");
   const canDelete = hasPermission(identity, "bugs.delete");
+  const canSaveKnowledge = hasPermission(identity, "handbook.edit");
+  const viewerLabel = identity.username;
   const { id } = await params;
   const sp = await searchParams;
   const explicitSort = (BUG_SORT_KEYS as readonly string[]).includes(sp.sort || "");
@@ -160,6 +162,8 @@ export default async function BugsPage({
             repoUrl={project.github_url}
             branch={project.default_branch}
             initialDraftId={draftId}
+            canSaveKnowledge={canSaveKnowledge}
+            viewerLabel={viewerLabel}
           />
         </div>
       </div>
@@ -181,7 +185,13 @@ export default async function BugsPage({
                 清除筛选
               </Link>
             ) : (
-              <NewBugPanel projectId={project.id} repoUrl={project.github_url} branch={project.default_branch} />
+              <NewBugPanel
+                projectId={project.id}
+                repoUrl={project.github_url}
+                branch={project.default_branch}
+                canSaveKnowledge={canSaveKnowledge}
+                viewerLabel={viewerLabel}
+              />
             )
           }
         />

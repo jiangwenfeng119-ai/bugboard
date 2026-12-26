@@ -4,6 +4,7 @@ import { IconBan, IconCapture, IconCheck, IconClock, IconMessage, IconWrench } f
 import { HoverTip } from "@/components/HoverTip";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getProject } from "@/lib/services";
+import { hasPermission } from "@/lib/permissions";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime, formatDateTimeShort } from "@/lib/time";
 import { bugDetailHref } from "@/lib/bug-return";
@@ -49,6 +50,8 @@ export default async function ProjectWorkPage({
             repoUrl={project.github_url}
             branch={project.default_branch}
             initialDraftId={draftId}
+            canSaveKnowledge={hasPermission(identity, "handbook.edit")}
+            viewerLabel={identity.username}
           />
         </div>
       </div>

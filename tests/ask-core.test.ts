@@ -374,4 +374,197 @@ describe("ask core", () => {
       "https://github.com/zx/app/blob/main/src/app/page.tsx"
     );
   });
+
+  const PRACTICES_HEAD =
+    "已确认的做法（由已验收报障汇总，同一功能以最新一条为准，原文在项目「产品」页）：";
+  const KNOWLEDGE_HEAD = "项目知识（只作对照，与代码冲突时以代码为准）：";
+  const practicesSection = (prompt: string) => {
+    const start = prompt.indexOf(`\n${PRACTICES_HEAD}\n`);
+    if (start < 0) return "";
+    const rest = prompt.slice(start + PRACTICES_HEAD.length + 2);
+    const end = rest.search(/\n[^\n-更]/);
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+  const knowledgeSection = (prompt: string) => {
+    const start = prompt.indexOf(`\n${KNOWLEDGE_HEAD}\n`);
+    if (start < 0) return "";
+    const rest = prompt.slice(start + KNOWLEDGE_HEAD.length + 2);
+    const end = rest.search(/\n[^\n「]/);
+    return end < 0 ? rest : rest.slice(0, end);
+  };
+
+  it("keeps the ask prompt byte-identical when environment cards, practices, and knowledge are empty", () => {
+    const base = {
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "Next.js",
+      notes: "不要写密码",
+      question: "积分入口在哪",
+    };
+    const plain = buildAskPrompt(base);
+    expect(
+      buildAskPrompt({ ...base, environments: [], confirmedPractices: [], knowledge: [] })
+    ).toBe(plain);
+    expect(plain).not.toContain("项目环境");
+    expect(plain).not.toContain("已确认的做法");
+    expect(plain).not.toContain("项目知识");
+  });
+
+  it("adds environment cards, confirmed practices, and matched knowledge to the ask prompt", () => {
+    const env = {
+      id: 1,
+      project_id: 1,
+      name: "测试台",
+      kind: "test" as const,
+      url: "https://test.example.com",
+      how_to_verify: "登录后看积分",
+      notes: "连测试库",
+      owner: "周产品",
+      position: 0,
+      is_default: 1,
+      created_at: "2026-12-01T00:00:00.000Z",
+      updated_at: "2026-12-01T00:00:00.000Z",
+    };
+    const longEnv = {
+      ...env,
+      id: 2,
+      name: "超长环境",
+      kind: "dev" as const,
+      url: `https://${"a".repeat(600)}`,
+      how_to_verify: "",
+      notes: "",
+      is_default: 0,
+    };
+    const practice = {
+      bug_id: 3,
+      public_id: "SOC261201003",
+      title: "积分入口",
+      behavior: "在「我的」里能看到积分",
+      confirmed_at: "2026-12-01T02:00:00.000Z",
+      line: "2026-12-01 SOC261201003 积分入口：在「我的」里能看到积分",
+    };
+    const knowledge = [
+      {
+        id: 10,
+        category: "rule" as const,
+        title: "积分规则",
+        body: "积分每天零点刷新，管理员可以在后台调整积分。",
+        updated_at: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: 11,
+        category: "concept" as const,
+        title: "退款流程",
+        body: "退款从订单页发起，等财务审批。",
+        updated_at: "2026-12-01T00:00:00.000Z",
+      },
+    ];
+    const prompt = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "Next.js",
+      notes: "",
+      question: "积分每天怎么刷新",
+      environments: [env, longEnv],
+      confirmedPractices: [practice],
+      knowledge,
+    });
+    expect(prompt).toContain("项目环境（以环境卡为准，agent_notes 里冲突的说法以这里为准）：");
+    expect(prompt).toContain("- 测试台（test，默认验收）：https://test.example.com；怎么验：登录后看积分；注意：连测试库");
+    expect(prompt).toContain("- 超长环境（dev）：https://");
+    const longLine = prompt.split("\n").find((line) => line.startsWith("- 超长环境"));
+    expect(longLine && longLine.length).toBeLessThanOrEqual(500);
+    expect(longLine && longLine.endsWith("a")).toBe(true);
+    expect(prompt).toContain("已确认的做法（由已验收报障汇总，同一功能以最新一条为准，原文在项目「产品」页）：");
+    expect(prompt).toContain("- 2026-12-01 SOC261201003 积分入口：在「我的」里能看到积分");
+    expect(prompt).toContain("项目知识（只作对照，与代码冲突时以代码为准）：");
+    expect(prompt).toContain("「积分规则」（规则）：积分每天零点刷新，管理员可以在后台调整积分。");
+    expect(prompt).not.toContain("退款流程");
+  });
+
+  it("caps confirmed practices at 40 items and 4000 characters per section", () => {
+    const make = (index: number, body = "现在的表现") => ({
+      bug_id: index,
+      public_id: `SOC261201${String(index).padStart(3, "0")}`,
+      title: `单${index}`,
+      behavior: body,
+      confirmed_at: "2026-12-01T00:00:00.000Z",
+      line: `2026-12-01 SOC261201${String(index).padStart(3, "0")} 单${index}：${body}`,
+    });
+    const many = Array.from({ length: 50 }, (_, index) => make(index + 1));
+    const promptMany = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "",
+      notes: "",
+      question: "积分",
+      confirmedPractices: many,
+    });
+    const sectionMany = practicesSection(promptMany);
+    expect(sectionMany.split("\n").filter((line) => line.startsWith("- ")).length).toBe(40);
+    expect(sectionMany).toContain("更早的在项目「产品」页。");
+    expect(sectionMany).not.toContain("单41：");
+
+    // 每行都接近 160 字，整段按 4000 字截条，不在半行截断
+    const long = "表".repeat(150);
+    const bulky = Array.from({ length: 40 }, (_, index) => make(index + 1, long));
+    const promptBulky = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "",
+      notes: "",
+      question: "积分",
+      confirmedPractices: bulky,
+    });
+    const sectionBulky = practicesSection(promptBulky);
+    expect(sectionBulky.length).toBeLessThanOrEqual(4000 + "更早的在项目「产品」页。".length + 1);
+    expect(sectionBulky).toContain("更早的在项目「产品」页。");
+    for (const line of sectionBulky.split("\n")) {
+      if (!line.startsWith("- ")) continue;
+      expect(line.length).toBeLessThanOrEqual(160 + 2);
+    }
+  });
+
+  it("includes at most 8 matched knowledge items with 500-char excerpts and omits none when nothing matches", () => {
+    const items = Array.from({ length: 12 }, (_, index) => ({
+      id: index + 1,
+      category: "rule" as const,
+      title: `账单规则${index}`,
+      body: `账单处理说明${index}：${"字".repeat(700)}`,
+      updated_at: `2026-12-0${(index % 9) + 1}T00:00:00.000Z`,
+    }));
+    const prompt = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "",
+      notes: "",
+      question: "账单规则怎么算",
+      knowledge: items,
+    });
+    const section = knowledgeSection(prompt);
+    const lines = section.split("\n").filter((line) => line.startsWith("「"));
+    expect(lines.length).toBeLessThanOrEqual(8);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      const excerpt = line.split("：").slice(1).join("：");
+      expect(excerpt.length).toBeLessThanOrEqual(500);
+    }
+    expect(section.length).toBeLessThanOrEqual(3500);
+
+    const unmatched = buildAskPrompt({
+      projectName: "门店",
+      code: "BRANDO",
+      branch: "main",
+      techStack: "",
+      notes: "",
+      question: "zzzzz",
+      knowledge: items,
+    });
+    expect(unmatched).not.toContain("项目知识");
+  });
 });

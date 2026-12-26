@@ -8,7 +8,7 @@ import {
   ENVIRONMENT_KIND_LABEL,
   type EnvironmentKind,
   type ProjectEnvironment,
-} from "@/lib/project-environments";
+} from "@/lib/project-environments-shared";
 import { profileField, profileHref, type ProjectProfile } from "@/lib/project-profile";
 import type { ProjectDocument } from "@/lib/project-documents";
 

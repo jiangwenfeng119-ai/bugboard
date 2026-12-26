@@ -10,7 +10,7 @@ import {
   USER_KNOWLEDGE_CATEGORIES,
   type KnowledgeCategory,
   type ProjectKnowledge,
-} from "@/lib/project-knowledge";
+} from "@/lib/project-knowledge-shared";
 
 type Draft = {
   category: KnowledgeCategory;

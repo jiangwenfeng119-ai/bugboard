@@ -7684,6 +7684,18 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   width: min(40rem, 100%);
 }
 
+.bb-knowledge-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  overflow-y: auto;
+}
+
+.bb-knowledge-source {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+}
+
 .bb-ask-fill-dialog .bb-sheet-head h4 {
   margin: 0;
   font-size: 1.05rem;

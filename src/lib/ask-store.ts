@@ -30,6 +30,9 @@ import { uploadsRoot } from "./paths";
 import { getProject } from "./services";
 import type { Identity } from "./types";
 import { codeGraphExcerpt } from "./code-graph-store";
+import { listConfirmedPractices } from "./confirmed-practices";
+import { listEnvironments } from "./project-environments";
+import { knowledgeLiteByProject } from "./project-knowledge";
 import { absoluteAttachmentPath } from "./uploads";
 
 export type PublicAsk = {
@@ -427,6 +430,9 @@ export async function startAsk(
     boundaries: handbook.boundaries,
     releaseNotes: handbook.release_notes,
     decisions: handbook.decisions,
+    environments: listEnvironments(projectId),
+    confirmedPractices: listConfirmedPractices(projectId, 100),
+    knowledge: knowledgeLiteByProject(projectId),
   });
   const taken = takeAskImages([
     ...attachmentBuffers(projectId, input.attachmentIds || []),

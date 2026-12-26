@@ -2,33 +2,21 @@ import { getDb, nowIso } from "./db";
 import { canAccessProject, requirePermission } from "./permissions";
 import type { Identity } from "./types";
 
-export type EnvironmentKind = "dev" | "test" | "prod" | "other";
+import {
+  ENVIRONMENT_CARDS_MAX,
+  ENVIRONMENT_KINDS,
+  ENVIRONMENT_KIND_LABEL,
+  type EnvironmentKind,
+  type ProjectEnvironment,
+} from "./project-environments-shared";
 
-export type ProjectEnvironment = {
-  id: number;
-  project_id: number;
-  name: string;
-  kind: EnvironmentKind;
-  url: string;
-  how_to_verify: string;
-  notes: string;
-  owner: string;
-  position: number;
-  is_default: number;
-  created_at: string;
-  updated_at: string;
+export {
+  ENVIRONMENT_CARDS_MAX,
+  ENVIRONMENT_KINDS,
+  ENVIRONMENT_KIND_LABEL,
+  type EnvironmentKind,
+  type ProjectEnvironment,
 };
-
-export const ENVIRONMENT_KINDS: EnvironmentKind[] = ["dev", "test", "prod", "other"];
-
-export const ENVIRONMENT_KIND_LABEL: Record<EnvironmentKind, string> = {
-  dev: "开发环境",
-  test: "测试环境",
-  prod: "生产环境",
-  other: "其他",
-};
-
-export const ENVIRONMENT_CARDS_MAX = 20;
 
 export type EnvironmentInput = {
   name?: unknown;

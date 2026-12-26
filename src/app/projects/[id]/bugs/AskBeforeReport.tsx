@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { bugBodyUntouched } from "@/lib/bug-body";
 import {
   answerPieces,
+  answerWithoutJudgment,
   askContinueLabel,
   askFillLabel,
   askOffersFiling,
@@ -18,6 +19,11 @@ import {
   type AskJudgment,
   type AskStatus,
 } from "@/lib/ask-core";
+import {
+  KNOWLEDGE_CATEGORY_LABEL,
+  USER_KNOWLEDGE_CATEGORIES,
+  type KnowledgeCategory,
+} from "@/lib/project-knowledge-shared";
 import type { Priority } from "@/lib/types";
 import { IconMessage } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
@@ -64,6 +70,25 @@ type AskRun = {
   updatedAt: string;
 };
 
+type KnowledgeDraft = {
+  runId: number;
+  category: KnowledgeCategory;
+  title: string;
+  body: string;
+  truncated: boolean;
+};
+
+function knowledgeDraftFromTurn(turn: AskRun): KnowledgeDraft {
+  const fullBody = answerWithoutJudgment(turn.answer).trim();
+  return {
+    runId: turn.id,
+    category: "faq",
+    title: Array.from(turn.question.trim()).slice(0, 120).join(""),
+    body: fullBody.slice(0, 4000),
+    truncated: fullBody.length > 4000,
+  };
+}
+
 export function AskBeforeReport({
   projectId,
   title,
@@ -79,6 +104,8 @@ export function AskBeforeReport({
   onQuestion,
   onBeforeAsk,
   onActivity,
+  canSaveKnowledge = false,
+  viewerLabel = "",
 }: {
   projectId: number;
   title: string;
@@ -96,6 +123,10 @@ export function AskBeforeReport({
   onQuestion?: (text: string) => void;
   onBeforeAsk?: () => Promise<void>;
   onActivity?: (activity: { asked: boolean; streaming: boolean }) => void;
+  /** 账号管理员可在已完成回答下点「存为知识」。 */
+  canSaveKnowledge?: boolean;
+  /** 弹窗「来源」行显示的当前账号名称。 */
+  viewerLabel?: string;
 }) {
   const labelId = useId();
   const questionRef = useRef<HTMLTextAreaElement>(null);
@@ -116,6 +147,9 @@ export function AskBeforeReport({
     priority: Priority | "";
     attachment: string;
   } | null>(null);
+  const [knowledgeDraft, setKnowledgeDraft] = useState<KnowledgeDraft | null>(null);
+  const [knowledgeError, setKnowledgeError] = useState("");
+  const [knowledgeSaving, setKnowledgeSaving] = useState(false);
   const pastedRef = useRef(pasted);
   pastedRef.current = pasted;
   const speechRef = useRef<ReturnType<typeof startLiveSpeech>>(null);
@@ -237,6 +271,12 @@ export function AskBeforeReport({
     document.body.classList.add("bb-modal-open");
     return () => document.body.classList.remove("bb-modal-open");
   }, [pendingFill]);
+
+  useEffect(() => {
+    if (!knowledgeDraft) return;
+    document.body.classList.add("bb-modal-open");
+    return () => document.body.classList.remove("bb-modal-open");
+  }, [knowledgeDraft]);
 
   function showSpeech(base: string, partial: string) {
     setQuestion(joinAskSpeech(base, partial));
@@ -427,6 +467,56 @@ export function AskBeforeReport({
     questionRef.current?.focus();
   }
 
+  function startSaveKnowledge(turn: AskRun) {
+    if (!canSaveKnowledge || turn.status !== "done" || !turn.answer.trim()) return;
+    setKnowledgeError("");
+    setKnowledgeDraft(knowledgeDraftFromTurn(turn));
+  }
+
+  async function saveKnowledge() {
+    if (!knowledgeDraft || knowledgeSaving) return;
+    const title = knowledgeDraft.title.trim();
+    const body = knowledgeDraft.body.trim();
+    if (!title) {
+      setKnowledgeError("标题必填");
+      return;
+    }
+    if (title.length > 120) {
+      setKnowledgeError("标题不能超过 120 字");
+      return;
+    }
+    if (body.length > 4000) {
+      setKnowledgeError("正文不能超过 4000 字");
+      return;
+    }
+    setKnowledgeSaving(true);
+    setKnowledgeError("");
+    try {
+      const res = await fetch(`/api/projects/${projectId}/knowledge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: knowledgeDraft.category,
+          title,
+          body,
+          sourceKind: "ask_run",
+          sourceId: knowledgeDraft.runId,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setKnowledgeError(data.error || "保存失败");
+        return;
+      }
+      setKnowledgeDraft(null);
+      setHint("已存为知识。可以在项目「产品」页的知识条目里查看和修改。");
+    } catch {
+      setKnowledgeError("网络异常，请重试");
+    } finally {
+      setKnowledgeSaving(false);
+    }
+  }
+
   const locating = frame === "locate";
   const latestDone = [...turns].reverse().find((turn) => turn.status === "done");
 
@@ -461,6 +551,8 @@ export function AskBeforeReport({
                   repoUrl={repoUrl}
                   branch={branch}
                   canFile={Boolean(onFill)}
+                  canSaveKnowledge={canSaveKnowledge}
+                  onSaveKnowledge={() => startSaveKnowledge(turn)}
                   onStop={() => void stop(turn)}
                   onRefresh={() => void ask(turn.question, true)}
                 />
@@ -472,6 +564,17 @@ export function AskBeforeReport({
                 <summary>{turn.question}</summary>
                 {turn.answer ? <AnswerText text={turn.answer} repoUrl={repoUrl} branch={branch} /> : null}
                 {label ? <span className={`bb-ask-judge is-${turn.judgment}`}>{label}</span> : null}
+                {turn.status === "done" && canSaveKnowledge && turn.answer.trim() ? (
+                  <div className="bb-ask-actions">
+                    <button
+                      type="button"
+                      className="bb-btn bb-btn-ghost"
+                      onClick={() => startSaveKnowledge(turn)}
+                    >
+                      存为知识
+                    </button>
+                  </div>
+                ) : null}
                 {turn.error ? <p className="bb-error">{explainAskFailure(turn.error)}</p> : null}
               </details>
             );
@@ -622,6 +725,110 @@ export function AskBeforeReport({
             document.body
           )
         : null}
+      {knowledgeDraft && mounted
+        ? createPortal(
+            <div className="bb-modal" role="presentation">
+              <button
+                type="button"
+                className="bb-modal-backdrop"
+                aria-label="取消存为知识"
+                onClick={() => {
+                  if (!knowledgeSaving) setKnowledgeDraft(null);
+                }}
+              />
+              <div
+                className="bb-modal-card bb-ask-fill-dialog bb-knowledge-save-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={`${labelId}-knowledge`}
+              >
+                <div className="bb-sheet-head">
+                  <div>
+                    <h4 id={`${labelId}-knowledge`}>存为知识</h4>
+                    <p>确认后写入项目「产品」页的知识条目，可在那里继续编辑。</p>
+                  </div>
+                </div>
+                <div className="bb-sheet-body bb-knowledge-dialog-body">
+                  <label className="bb-label" htmlFor={`${labelId}-knowledge-category`}>
+                    分类
+                  </label>
+                  <select
+                    id={`${labelId}-knowledge-category`}
+                    className="bb-select"
+                    value={knowledgeDraft.category}
+                    disabled={knowledgeSaving}
+                    onChange={(event) =>
+                      setKnowledgeDraft({
+                        ...knowledgeDraft,
+                        category: event.target.value as KnowledgeCategory,
+                      })
+                    }
+                  >
+                    {USER_KNOWLEDGE_CATEGORIES.map((value) => (
+                      <option key={value} value={value}>
+                        {KNOWLEDGE_CATEGORY_LABEL[value]}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="bb-label" htmlFor={`${labelId}-knowledge-title`}>
+                    标题
+                  </label>
+                  <input
+                    id={`${labelId}-knowledge-title`}
+                    className="bb-input"
+                    value={knowledgeDraft.title}
+                    maxLength={120}
+                    disabled={knowledgeSaving}
+                    onChange={(event) =>
+                      setKnowledgeDraft({ ...knowledgeDraft, title: event.target.value })
+                    }
+                  />
+                  <label className="bb-label" htmlFor={`${labelId}-knowledge-body`}>
+                    正文（Markdown，最多 4000 字）
+                  </label>
+                  <textarea
+                    id={`${labelId}-knowledge-body`}
+                    className="bb-textarea"
+                    rows={10}
+                    value={knowledgeDraft.body}
+                    disabled={knowledgeSaving}
+                    onChange={(event) =>
+                      setKnowledgeDraft({ ...knowledgeDraft, body: event.target.value })
+                    }
+                  />
+                  {knowledgeDraft.truncated ? (
+                    <p className="bb-ask-status">
+                      原回答超过 4000 字，这里只带了前 4000 字，请删改后再保存。
+                    </p>
+                  ) : null}
+                  <p className="bb-muted bb-knowledge-source">
+                    来源：问答 #{knowledgeDraft.runId} · {viewerLabel || "当前账号"}
+                  </p>
+                  {knowledgeError ? <p className="bb-error">{knowledgeError}</p> : null}
+                </div>
+                <div className="bb-ask-fill-foot">
+                  <button
+                    type="button"
+                    className="bb-btn bb-btn-ghost"
+                    disabled={knowledgeSaving}
+                    onClick={() => setKnowledgeDraft(null)}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="bb-btn"
+                    disabled={knowledgeSaving}
+                    onClick={() => void saveKnowledge()}
+                  >
+                    {knowledgeSaving ? "保存中…" : "确认保存"}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
     </section>
   );
 }
@@ -631,6 +838,8 @@ function AskTurn({
   repoUrl,
   branch,
   canFile,
+  canSaveKnowledge,
+  onSaveKnowledge,
   onStop,
   onRefresh,
 }: {
@@ -638,6 +847,8 @@ function AskTurn({
   repoUrl: string;
   branch: string;
   canFile: boolean;
+  canSaveKnowledge: boolean;
+  onSaveKnowledge: () => void;
   onStop: () => void;
   onRefresh: () => void;
 }) {
@@ -680,6 +891,13 @@ function AskTurn({
       ) : null}
       {turn.status === "done" && canFile && !askShowsDraftHint(turn.judgment) ? (
         <p className="bb-ask-status">可以继续提问，或在下方自己写完再提交。结束在草稿底部。</p>
+      ) : null}
+      {turn.status === "done" && canSaveKnowledge && turn.answer.trim() ? (
+        <div className="bb-ask-actions">
+          <button type="button" className="bb-btn bb-btn-ghost" onClick={onSaveKnowledge}>
+            存为知识
+          </button>
+        </div>
       ) : null}
     </article>
   );

@@ -1,5 +1,12 @@
 import { handbookAskSections } from "./handbook-text";
 import type { HandbookDecision } from "./handbook-text";
+import type { ConfirmedPractice } from "./confirmed-practices";
+import {
+  KNOWLEDGE_CATEGORY_LABEL,
+  selectKnowledgeForAsk,
+  type KnowledgeLite,
+} from "./project-knowledge-shared";
+import type { ProjectEnvironment } from "./project-environments-shared";
 import type { Priority } from "./types";
 
 export function askCallbackUrl(input: { configured?: string; requestOrigin: string }) {
@@ -223,6 +230,72 @@ export function questionTitle(question: string) {
   return Array.from(line).slice(0, 80).join("");
 }
 
+const ENV_CARD_PROMPT_MAX = 500;
+const CONFIRMED_PROMPT_MAX = 40;
+const CONFIRMED_LINE_MAX = 160;
+const CONFIRMED_SECTION_MAX = 4000;
+
+function environmentPromptLine(env: ProjectEnvironment) {
+  const head = env.is_default === 1
+    ? `- ${env.name}（${env.kind}，默认验收）`
+    : `- ${env.name}（${env.kind}）`;
+  const parts: string[] = [];
+  if (env.url.trim()) parts.push(env.url.trim());
+  if (env.how_to_verify.trim()) parts.push(`怎么验：${env.how_to_verify.trim()}`);
+  if (env.notes.trim()) parts.push(`注意：${env.notes.trim()}`);
+  const line = parts.length ? `${head}：${parts.join("；")}` : head;
+  return line.length > ENV_CARD_PROMPT_MAX ? line.slice(0, ENV_CARD_PROMPT_MAX) : line;
+}
+
+function environmentsAskSection(environments: ProjectEnvironment[]) {
+  if (environments.length === 0) return "";
+  return [
+    "项目环境（以环境卡为准，agent_notes 里冲突的说法以这里为准）：",
+    ...environments.map(environmentPromptLine),
+  ].join("\n");
+}
+
+function confirmedPracticesAskSection(practices: ConfirmedPractice[]) {
+  if (practices.length === 0) return "";
+  const head = "已确认的做法（由已验收报障汇总，同一功能以最新一条为准，原文在项目「产品」页）：";
+  const lines: string[] = [];
+  let used = 0;
+  let truncated = false;
+  for (const practice of practices.slice(0, CONFIRMED_PROMPT_MAX)) {
+    const textLine = practice.line.length > CONFIRMED_LINE_MAX
+      ? practice.line.slice(0, CONFIRMED_LINE_MAX)
+      : practice.line;
+    const rendered = `- ${textLine}`;
+    const cost = lines.length === 0 ? rendered.length : rendered.length + 1;
+    if (used + cost > CONFIRMED_SECTION_MAX) {
+      truncated = true;
+      break;
+    }
+    lines.push(rendered);
+    used += cost;
+  }
+  if (practices.length > CONFIRMED_PROMPT_MAX && lines.length === CONFIRMED_PROMPT_MAX) {
+    truncated = true;
+  }
+  const body = lines.join("\n");
+  const section = truncated ? `${body}\n更早的在项目「产品」页。` : body;
+  return `${head}\n${section}`;
+}
+
+function knowledgeAskSection(
+  question: string,
+  knowledge: KnowledgeLite[] | undefined
+) {
+  if (!knowledge || knowledge.length === 0) return "";
+  const selected = selectKnowledgeForAsk(question, knowledge);
+  if (selected.length === 0) return "";
+  const lines = selected.map(
+    (entry) =>
+      `「${entry.item.title}」（${KNOWLEDGE_CATEGORY_LABEL[entry.item.category] || entry.item.category}）：${entry.excerpt}`
+  );
+  return `项目知识（只作对照，与代码冲突时以代码为准）：\n${lines.join("\n")}`;
+}
+
 export function buildAskPrompt(input: {
   projectName: string;
   code: string;
@@ -239,6 +312,9 @@ export function buildAskPrompt(input: {
   boundaries?: string;
   releaseNotes?: string;
   decisions?: HandbookDecision[];
+  environments?: ProjectEnvironment[];
+  confirmedPractices?: ConfirmedPractice[];
+  knowledge?: KnowledgeLite[];
 }) {
   const notes = input.notes.trim().slice(0, 2000);
   const stack = input.techStack.trim().slice(0, 300);
@@ -256,6 +332,9 @@ export function buildAskPrompt(input: {
     releaseNotes: input.releaseNotes,
     decisions,
   });
+  const environmentsSection = environmentsAskSection(input.environments || []);
+  const confirmedSection = confirmedPracticesAskSection(input.confirmedPractices || []);
+  const knowledgeSection = knowledgeAskSection(input.question, input.knowledge);
   const mapLine = featureMap
     ? `功能地图在这个项目的「手册」页。能对上就直接写出应用里的菜单或页面；对不上再查文档。地图如下：\n${featureMap}`
     : "功能地图在这个项目的「手册」页，当前还没有整理好。";
@@ -288,6 +367,9 @@ export function buildAskPrompt(input: {
     stack ? `技术栈：${stack}` : "",
     notes ? `项目说明：\n${notes}` : "",
     ...handbook,
+    environmentsSection,
+    confirmedSection,
+    knowledgeSection,
     bugs.length
       ? `已有未关闭报障，只供对照，不能改这些单：\n${bugs.map((bug) => `${bug.publicId} ${bug.title}`).join("\n")}`
       : "",
