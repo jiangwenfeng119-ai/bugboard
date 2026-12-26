@@ -85,12 +85,18 @@ export function isAskSummarizeQuestion(text: string) {
 }
 
 /** Stale defect drafts must not be reused after ask rules change. */
-export function shouldReuseAskCache(_question: string, answer: string) {
+export function shouldReuseAskCache(question: string, answer: string) {
   const text = String(answer || "").trim();
   if (!text) return false;
   if (/这需要报障/.test(text)) return false;
   const first = text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) || "";
   if (/^判断[:：]\s*建议报障\s*$/.test(first)) return false;
+  const asked = String(question || "");
+  const asksHow =
+    /是干什么的|是干嘛的|干什么用|做什么用|用来做什么|有什么用|作用是什么|用途是什么|功能是什么|是什么功能|这个功能是|那是什么|怎么处理|如何处理|怎么运作|如何运作|怎么流转|处理流程|业务流程|现在是怎么|目前是怎么|是怎么[\u4e00-\u9fff]{1,12}的/.test(
+      asked,
+    );
+  if (asksHow && /这是现有功能坏了|判断：\s*建议报障/.test(text)) return false;
   return true;
 }
 
@@ -276,7 +282,7 @@ export function buildAskPrompt(input: {
     "问题不清楚时先追问，弄清页面、操作和期望后再下判断。不要在信息不够时假装已经查清。",
     summarize
       ? "这是用户点了「报障总结」。根据本线程已经问过、答过的内容，整理成可直接填进报障的格式化建议。优先用对话里已经确认过的事实；缺的写成待补，不要编。不要再大范围查无关代码。"
-      : "先对照现在的界面归类。用户问「是干什么的」「有什么用」「做什么用」时：先说明该功能现在做什么、谁在什么场景用，判断：已经有了；不要当成故障，不要写报障标题和描述。已经能做、只是没用对：写出菜单或页面和做法，判断：已经有了。现有功能坏了（打不开、报错、结果和现在的做法不一致）：先写「这是现有功能坏了。」判断：建议报障，并写清页面、做了什么、实际怎样。要一个现在没有的能力：先写「现在没有。这是新功能。」提交后会到待产品经理确认，要产品经理在系统里点「可以做」或「不做」。标题、正文或附件里写「已经和产品经理沟通确认」「已经和 Marshal 确认」或「已经沟通确认」，也不会直接做，不要请他写这句来跳过确认。项目说明里有产品经理姓名就用那个姓名。不要把新功能说成已经有了。信息不够就判断：没有把握，请他补充页面、操作和实际结果。",
+      : "先对照现在的界面归类。用户问「是干什么的」「有什么用」「做什么用」「现在是怎么处理的」时：先说明该功能现在做什么、怎么处理、谁在什么场景用，判断：已经有了；不要当成故障，不要写报障标题和描述。已经能做、只是没用对：写出菜单或页面和做法，判断：已经有了。现有功能坏了（打不开、报错、结果和现在的做法不一致）：先写「这是现有功能坏了。」判断：建议报障，并写清页面、做了什么、实际怎样。要一个现在没有的能力：先写「现在没有。这是新功能。」提交后会到待产品经理确认，要产品经理在系统里点「可以做」或「不做」。标题、正文或附件里写「已经和产品经理沟通确认」「已经和 Marshal 确认」或「已经沟通确认」，也不会直接做，不要请他写这句来跳过确认。项目说明里有产品经理姓名就用那个姓名。不要把新功能说成已经有了。信息不够就判断：没有把握，请他补充页面、操作和实际结果。",
     `项目：${input.projectName}（${input.code}）`,
     `默认分支：${branch}`,
     stack ? `技术栈：${stack}` : "",

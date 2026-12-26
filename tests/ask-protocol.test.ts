@@ -938,6 +938,36 @@ describe("ask protocol", () => {
     expect(brief).toContain("不要生成报障标题");
   });
 
+  it("looks at the code when asked how a feature currently works", () => {
+    const question = "帮我看一下寄买调货现在是怎么处理的";
+    expect(asksExplanation(question)).toBe(true);
+    expect(looksLikeDefect(question)).toBe(false);
+    expect(chooseAskPath({ question })).toBe("deep");
+    const answer = draftAskAnswer({
+      question,
+      documents: "",
+      hits: [],
+      excerpts: "界面「调货」\n界面「寄卖」",
+    });
+    expect(answer).not.toContain("这是现有功能坏了");
+    expect(answer).not.toContain("这需要报障");
+    expect(answer).not.toMatch(/标题[:：]/);
+    expect(answer).not.toMatch(/判断：建议报障\s*$/);
+    expect(answer).toMatch(/判断：没有把握\s*$/);
+
+    const misfiled = withFilingAdvice(
+      question,
+      "这是现有功能坏了。请写清：在调货做了什么、实际怎样。\n应用里能看到「调货」\n判断：建议报障",
+    );
+    expect(misfiled).not.toContain("这是现有功能坏了");
+    expect(misfiled).not.toMatch(/标题[:：]/);
+    expect(misfiled).toMatch(/判断：没有把握\s*$/);
+
+    const brief = appendDeepBrief({ prompt: `<question>\n${question}\n</question>`, tableAnswer: answer });
+    expect(brief).toContain("怎么处理");
+    expect(brief).toContain("不要生成报障标题");
+  });
+
   it("drops an answer that only repeats the ask prompt", () => {
     const echoed = "你是这个项目的只读助手。不能修改文件，不能提交。\n判断：没有把握";
     expect(rejectPromptEcho(echoed)).toBe("");

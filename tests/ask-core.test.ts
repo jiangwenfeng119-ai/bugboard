@@ -78,6 +78,12 @@ describe("ask core", () => {
     expect(
       shouldReuseAskCache("积分入口在哪", "现在可以这样做：\n侧边栏「积分」\n判断：已经有了"),
     ).toBe(true);
+    expect(
+      shouldReuseAskCache(
+        "帮我看一下寄买调货现在是怎么处理的",
+        "这是现有功能坏了。请写清：在调货做了什么、实际怎样。\n应用里能看到「调货」\n判断：建议报障",
+      ),
+    ).toBe(false);
   });
 
   it("reads the judgment from the last line and fills an untouched report", () => {
@@ -170,6 +176,7 @@ describe("ask core", () => {
     expect(prompt).toContain("把相关实现读清楚再回答");
     expect(prompt).toContain("还没提交");
     expect(prompt).toContain("第一段必须先回答用户的问题");
+    expect(prompt).toContain("现在是怎么处理的");
     expect(prompt).toContain("不要用「这需要报障」开头");
     expect(prompt).toContain("回答只保留本轮给用户看的结论");
     expect(prompt).toContain("代码里现在怎么判断");

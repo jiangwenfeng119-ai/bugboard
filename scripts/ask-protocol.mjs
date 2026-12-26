@@ -304,12 +304,12 @@ export function asksBehaviorConfirm(question) {
   return /是不是|会不会|是否会|会成功吗|会失败吗|能不能成功|可不可以|行不行|怎么样才算|怎么才算|什么叫|是什么意思/.test(text);
 }
 
-/** 「这个功能是干什么的」——要说明用途，不是报障草稿。 */
+/** 「这个功能是干什么的」「现在是怎么处理的」——要说明用途或现在的做法，不是报障草稿。 */
 export function asksExplanation(question) {
   const text = String(question || "");
   if (looksLikeDefect(text)) return false;
   if (asksCapability(text) || asksExistence(text) || asksBehaviorConfirm(text)) return false;
-  return /是干什么的|是干嘛的|干什么用|做什么用|用来做什么|有什么用|作用是什么|用途是什么|功能是什么|是什么功能|这个功能是|那是什么/.test(
+  return /是干什么的|是干嘛的|干什么用|做什么用|用来做什么|有什么用|作用是什么|用途是什么|功能是什么|是什么功能|这个功能是|那是什么|怎么处理|如何处理|怎么运作|如何运作|怎么流转|处理流程|业务流程|现在是怎么|目前是怎么|是怎么[\u4e00-\u9fff]{1,12}的/.test(
     text,
   );
 }
@@ -450,9 +450,9 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
   }
   if (asksExplanation(question)) {
     lines.push(
-      "这是在问某个功能、菜单或配置「是干什么的」「有什么用」，不是在报障。",
-      "先用一两句说明它现在做什么、谁在什么场景用；能对上入口就写入口。不要写「这需要报障」，不要生成报障标题、描述、优先级、附件。",
-      "对照到用途后判断：已经有了。还没对照清楚时判断：没有把握，并追问对方关心的具体操作。",
+      "这是在问某个功能、菜单或配置「是干什么的」「有什么用」「现在是怎么处理的」，不是在报障。",
+      "先对照代码说明它现在做什么、怎么处理、谁在什么场景用；能对上入口就写入口。不要写「这需要报障」，不要生成报障标题、描述、优先级、附件。",
+      "对照到用途或现在的做法后判断：已经有了。还没对照清楚时判断：没有把握，并追问对方关心的具体操作。",
     );
   }
   if (looksLikeDefect(question)) {
@@ -602,7 +602,7 @@ function unsureStatusRewrite(question, prose) {
       : kind === "behavior"
         ? "这一问是在核对现在会怎样。还没对照到代码里的做法，不能直接报障。"
         : kind === "explanation"
-          ? "这一问是在问这个功能做什么用。还没对照到代码里的说明，不能当成故障去填报障。"
+          ? "这一问是在问这个功能做什么用、现在怎么处理。还没对照到代码里的说明，不能当成故障去填报障。"
           : "这一问是在核对现在能不能做。还没对照到代码里的做法，不能直接报障。";
   const opener =
     seen?.[0] ||
@@ -1198,7 +1198,7 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
       const seen = place ? `应用里能看到「${place}」。` : spokenLines[0] || "";
       return [
         seen,
-        "这一问是在问这个功能做什么用。查表还没对照到代码里的说明，接下来会对照代码再答。",
+        "这一问是在问这个功能做什么用、现在怎么处理。查表还没对照到代码里的说明，接下来会对照代码再答。",
         "判断：没有把握",
       ]
         .filter(Boolean)
@@ -1302,7 +1302,7 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
     return "还确认不了。请补充：哪个页面、做了什么、实际怎样。\n判断：没有把握";
   }
   if (asksExplanation(question)) {
-    return "这一问是在问功能做什么用。查表还没对照到代码里的说明。\n判断：没有把握";
+    return "这一问是在问功能做什么用、现在怎么处理。查表还没对照到代码里的说明。\n判断：没有把握";
   }
   if (looksLikeDefect(question)) return "这是现有功能坏了。请写清：哪个页面、做了什么、实际怎样。\n判断：建议报障";
   if (sources.length && whereAsked) return `文档里提到这件事，但没有写清在应用的哪个菜单或页面进入。\n判断：没有把握`;
