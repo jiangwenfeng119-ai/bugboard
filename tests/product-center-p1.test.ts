@@ -348,6 +348,424 @@ function fixNote(behavior: string) {
   ].join("\n");
 }
 
+describe("environment cards", () => {
+  it("allows only account admins to create, update, and delete cards", async () => {
+    const { services, admin, qa, project } = await setupProject();
+    const env = await import("../src/lib/project-environments");
+    const projectAdmin = await services.createUser(admin, {
+      username: "pm-admin",
+      password: "secret1",
+      role: "user",
+    });
+    services.addMember(admin, project.id, projectAdmin.id, "admin");
+    const pm: Identity = {
+      kind: "user",
+      userId: projectAdmin.id,
+      role: "user",
+      username: projectAdmin.username,
+    };
+
+    const card = env.createEnvironment(admin, project.id, {
+      name: "本地彩排",
+      kind: "test",
+      url: "http://localhost:3100",
+      how_to_verify: "登录后看列表",
+      notes: "连本地库",
+      owner: "周产品",
+      is_default: true,
+    });
+    expect(card).toMatchObject({
+      project_id: project.id,
+      name: "本地彩排",
+      kind: "test",
+      url: "http://localhost:3100",
+      is_default: 1,
+    });
+
+    for (const member of [qa, pm]) {
+      expect(() =>
+        env.createEnvironment(member, project.id, { name: "越权", kind: "dev" })
+      ).toThrow("需要管理员权限");
+      expect(() =>
+        env.updateEnvironment(member, project.id, card.id, { name: "改" })
+      ).toThrow("需要管理员权限");
+      expect(() => env.deleteEnvironment(member, project.id, card.id)).toThrow(
+        "需要管理员权限"
+      );
+    }
+
+    const updated = env.updateEnvironment(admin, project.id, card.id, {
+      name: "预发",
+      url: "https://staging.example.com",
+    });
+    expect(updated.name).toBe("预发");
+    expect(updated.url).toBe("https://staging.example.com");
+
+    const left = env.deleteEnvironment(admin, project.id, card.id);
+    expect(left).toEqual([]);
+  });
+
+  it("validates fields and enforces one default and max 20 cards", async () => {
+    const { admin, project } = await setupProject();
+    const env = await import("../src/lib/project-environments");
+
+    expect(() => env.createEnvironment(admin, project.id, { name: " ", kind: "dev" })).toThrow(
+      "环境名称必填"
+    );
+    expect(() =>
+      env.createEnvironment(admin, project.id, { name: "长".repeat(41), kind: "dev" })
+    ).toThrow("环境名称不能超过 40 字");
+    expect(() =>
+      env.createEnvironment(admin, project.id, { name: "坏分类", kind: "staging" })
+    ).toThrow("环境分类无效");
+    expect(() =>
+      env.createEnvironment(admin, project.id, {
+        name: "长地址",
+        kind: "dev",
+        url: `https://${"a".repeat(500)}`,
+      })
+    ).toThrow("环境地址不能超过 500 字");
+    expect(() =>
+      env.createEnvironment(admin, project.id, { name: "坏地址", kind: "dev", url: "ftp://x" })
+    ).toThrow("环境地址格式无效");
+    expect(() =>
+      env.createEnvironment(admin, project.id, {
+        name: "长怎么验",
+        kind: "dev",
+        how_to_verify: "验".repeat(1001),
+      })
+    ).toThrow("怎么验不能超过 1000 字");
+    expect(() =>
+      env.createEnvironment(admin, project.id, {
+        name: "长说明",
+        kind: "dev",
+        notes: "说".repeat(1001),
+      })
+    ).toThrow("说明不能超过 1000 字");
+    expect(() =>
+      env.createEnvironment(admin, project.id, {
+        name: "长负责人",
+        kind: "dev",
+        owner: "人".repeat(81),
+      })
+    ).toThrow("负责人不能超过 80 字");
+
+    const first = env.createEnvironment(admin, project.id, {
+      name: "开发",
+      kind: "dev",
+      url: "https://dev.example.com",
+      is_default: true,
+    });
+    const second = env.createEnvironment(admin, project.id, {
+      name: "测试",
+      kind: "test",
+      url: "https://test.example.com",
+      is_default: true,
+    });
+    let cards = env.listEnvironments(project.id);
+    expect(cards.find((c) => c.id === first.id)?.is_default).toBe(0);
+    expect(cards.find((c) => c.id === second.id)?.is_default).toBe(1);
+
+    // 删除默认卡不会自动指定另一张
+    cards = env.deleteEnvironment(admin, project.id, second.id);
+    expect(cards.every((c) => c.is_default === 0)).toBe(true);
+    expect(env.acceptanceUrl(project.id)).toBe("https://dev.example.com");
+
+    for (let i = cards.length; i < 20; i += 1) {
+      env.createEnvironment(admin, project.id, { name: `环境${i}`, kind: "other" });
+    }
+    expect(env.listEnvironments(project.id)).toHaveLength(20);
+    expect(() =>
+      env.createEnvironment(admin, project.id, { name: "第21张", kind: "other" })
+    ).toThrow("环境卡不能超过 20 张");
+
+    expect(() => env.updateEnvironment(admin, project.id, 99999, { name: "无" })).toThrow(
+      "环境卡不存在"
+    );
+    expect(() => env.deleteEnvironment(admin, project.id, 99999)).toThrow("环境卡不存在");
+  });
+
+  it("resolves acceptanceUrl by default card, then test, then dev, then legacy fields", async () => {
+    const { services, admin, project } = await setupProject();
+    const env = await import("../src/lib/project-environments");
+
+    const prod = env.createEnvironment(admin, project.id, {
+      name: "生产",
+      kind: "prod",
+      url: "https://prod.example.com",
+    });
+    env.createEnvironment(admin, project.id, {
+      name: "开发",
+      kind: "dev",
+      url: "https://dev.example.com",
+    });
+    expect(env.acceptanceUrl(project.id)).toBe("https://dev.example.com");
+    env.createEnvironment(admin, project.id, {
+      name: "测试",
+      kind: "test",
+      url: "https://test.example.com",
+    });
+    expect(env.acceptanceUrl(project.id)).toBe("https://test.example.com");
+    env.updateEnvironment(admin, project.id, prod.id, { is_default: 1 });
+    expect(env.acceptanceUrl(project.id)).toBe("https://prod.example.com");
+    env.deleteEnvironment(admin, project.id, prod.id);
+    expect(env.acceptanceUrl(project.id)).toBe("https://test.example.com");
+
+    // 没有卡时回退到旧字段
+    const legacy = services.createProject(admin, { name: "旧环境项目", code: "LEG1" });
+    const db = await openDb();
+    db.prepare(
+      "UPDATE projects SET dev_url = ?, test_url = ?, verify_env = ? WHERE id = ?"
+    ).run(
+      "https://legacy-dev.example.com",
+      "https://legacy-test.example.com",
+      "dev",
+      legacy.id
+    );
+    expect(env.acceptanceUrl(legacy.id)).toBe("https://legacy-dev.example.com");
+  });
+
+  it("syncs legacy environment fields from updateProject into cards", async () => {
+    const { services, admin, project } = await setupProject();
+    const env = await import("../src/lib/project-environments");
+
+    services.updateProject(admin, project.id, {
+      dev_url: "https://dev.example.com",
+      test_url: "https://test.example.com",
+      verify_env: "test",
+    });
+    let cards = env.listEnvironments(project.id);
+    expect(cards.map((c) => [c.kind, c.url, c.is_default])).toEqual([
+      ["dev", "https://dev.example.com", 0],
+      ["test", "https://test.example.com", 1],
+    ]);
+
+    services.updateProject(admin, project.id, {
+      prod_url: "https://prod.example.com",
+      verify_env: "prod",
+    });
+    cards = env.listEnvironments(project.id);
+    expect(cards.map((c) => [c.kind, c.is_default])).toEqual([
+      ["dev", 0],
+      ["test", 0],
+      ["prod", 1],
+    ]);
+
+    services.updateProject(admin, project.id, { test_url: "https://test2.example.com" });
+    cards = env.listEnvironments(project.id);
+    expect(cards.find((c) => c.kind === "test")?.url).toBe("https://test2.example.com");
+    expect(cards.find((c) => c.kind === "prod")?.is_default).toBe(1);
+
+    services.updateProject(admin, project.id, { dev_url: "" });
+    cards = env.listEnvironments(project.id);
+    expect(cards.map((c) => c.kind)).toEqual(["test", "prod"]);
+
+    services.updateProject(admin, project.id, { verify_env: "" });
+    cards = env.listEnvironments(project.id);
+    expect(cards.every((c) => c.is_default === 0)).toBe(true);
+  });
+});
+
+describe("knowledge entries", () => {
+  it("supports manual CRUD with validation and permission checks", async () => {
+    const { admin, qa, project } = await setupProject();
+    const knowledge = await import("../src/lib/project-knowledge");
+
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { category: "rule", title: " " })
+    ).toThrow("标题必填");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, {
+        category: "rule",
+        title: "长".repeat(121),
+      })
+    ).toThrow("标题不能超过 120 字");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, {
+        category: "rule",
+        title: "长正文",
+        body: "文".repeat(4001),
+      })
+    ).toThrow("正文不能超过 4000 字");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { category: "history", title: "手选" })
+    ).toThrow("分类无效");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { category: "env", title: "错类" })
+    ).toThrow("分类无效");
+    expect(() =>
+      knowledge.createKnowledge(qa, project.id, { category: "rule", title: "越权" })
+    ).toThrow("需要管理员权限");
+
+    const item = knowledge.createKnowledge(admin, project.id, {
+      category: "rule",
+      title: "账单不能改",
+      body: "看 src/lib/billing.ts 和 app/api/pay/route.tsx 以及 src/lib/billing.ts",
+    });
+    expect(item).toMatchObject({
+      category: "rule",
+      title: "账单不能改",
+      source_kind: "manual",
+      source_id: null,
+      source_label: "",
+    });
+    expect(item.file_refs).toEqual(["src/lib/billing.ts", "app/api/pay/route.tsx"]);
+
+    const updated = knowledge.updateKnowledge(admin, project.id, item.id, {
+      category: "boundary",
+      title: "账单边界",
+      body: "不碰账单模块",
+    });
+    expect(updated).toMatchObject({ category: "boundary", title: "账单边界" });
+    expect(updated.file_refs).toEqual([]);
+
+    expect(() =>
+      knowledge.updateKnowledge(admin, project.id, item.id, { title: "" })
+    ).toThrow("标题必填");
+    expect(() =>
+      knowledge.updateKnowledge(admin, project.id, item.id, { category: "history" })
+    ).toThrow("分类无效");
+
+    expect(knowledge.listKnowledge({ projectId: project.id, category: "boundary" })).toHaveLength(1);
+    expect(knowledge.listKnowledge({ projectId: project.id, q: "账单" })).toHaveLength(1);
+    expect(knowledge.listKnowledge({ projectId: project.id, q: "45%_" })).toHaveLength(0);
+
+    expect(knowledge.listKnowledge({ projectId: project.id }).filter((i) => i.id === item.id)).toHaveLength(1);
+    const left = knowledge.deleteKnowledge(admin, project.id, item.id);
+    expect(left).toEqual([]);
+    expect(() => knowledge.deleteKnowledge(admin, project.id, item.id)).toThrow("知识条目不存在");
+    expect(() => knowledge.updateKnowledge(admin, project.id, 99999, { title: "无" })).toThrow(
+      "知识条目不存在"
+    );
+  });
+
+  it("creates knowledge from a completed ask run and rejects invalid runs", async () => {
+    const { admin, qa, project } = await setupProject();
+    const knowledge = await import("../src/lib/project-knowledge");
+    const db = await openDb();
+    const other = insertLegacyProject(db, { name: "别的项目", code: "OTH1" });
+
+    const insertRun = (
+      projectId: number,
+      status: string,
+      question: string,
+      answer: string
+    ) =>
+      Number(
+        db
+          .prepare(
+            `INSERT INTO ask_runs (
+               project_id, actor_type, actor_id, thread_id, question, question_norm,
+               status, answer, created_at, updated_at
+             ) VALUES (?, 'user', 1, 'thread-1234', ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            projectId,
+            question,
+            question.toLowerCase(),
+            status,
+            answer,
+            "2026-12-01T00:00:00.000Z",
+            "2026-12-01T00:00:00.000Z"
+          ).lastInsertRowid
+      );
+
+    const doneId = insertRun(
+      project.id,
+      "done",
+      "账单页怎么算金额？",
+      "代码在 src/lib/billing.ts 里计算。\n\n判断：已经有了"
+    );
+    const item = knowledge.createKnowledge(admin, project.id, {
+      fromAskRunId: doneId,
+      title: "试图覆盖",
+      body: "试图覆盖",
+    });
+    expect(item).toMatchObject({
+      category: "faq",
+      title: "账单页怎么算金额？",
+      body: "代码在 src/lib/billing.ts 里计算。",
+      source_kind: "ask_run",
+      source_id: doneId,
+      source_label: `问答 #${doneId}`,
+    });
+    expect(item.file_refs).toEqual(["src/lib/billing.ts"]);
+
+    const failedId = insertRun(project.id, "failed", "失败的", "空");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { fromAskRunId: failedId })
+    ).toThrow("这次问答还没有回答");
+    const streamingId = insertRun(project.id, "streaming", "进行中", "空");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { fromAskRunId: streamingId })
+    ).toThrow("这次问答还没有回答");
+    const otherId = insertRun(other, "done", "别的项目", "别的回答");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { fromAskRunId: otherId })
+    ).toThrow("这次问答还没有回答");
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, { fromAskRunId: 999999 })
+    ).toThrow("这次问答还没有回答");
+
+    expect(() =>
+      knowledge.createKnowledge(qa, project.id, { fromAskRunId: doneId })
+    ).toThrow("需要管理员权限");
+
+    expect(
+      (db.prepare("SELECT COUNT(*) AS c FROM project_knowledge WHERE project_id = ?").get(project.id) as {
+        c: number;
+      }).c
+    ).toBe(1);
+
+    // 显式来源 ask_run 也要校验
+    expect(() =>
+      knowledge.createKnowledge(admin, project.id, {
+        category: "faq",
+        title: "来源校验",
+        body: "x",
+        sourceKind: "ask_run",
+        sourceId: otherId,
+      })
+    ).toThrow("这次问答还没有回答");
+  });
+
+  it("scores and selects knowledge for ask prompts", async () => {
+    const { admin, project } = await setupProject();
+    const knowledge = await import("../src/lib/project-knowledge");
+    const items = [
+      knowledge.createKnowledge(admin, project.id, {
+        category: "concept",
+        title: "订单状态",
+        body: "订单有 pending、paid、shipped 三种状态。",
+      }),
+      knowledge.createKnowledge(admin, project.id, {
+        category: "flow",
+        title: "退款流程",
+        body: "退款先提交申请，再等财务审批。",
+      }),
+      knowledge.createKnowledge(admin, project.id, {
+        category: "rule",
+        title: "权限规则",
+        body: "只有管理员能删除账单。",
+      }),
+    ];
+    const terms = knowledge.knowledgeTerms("管理员怎么删除账单");
+    expect(terms.length).toBeGreaterThan(0);
+    expect(
+      knowledge.scoreKnowledgeItem("管理员怎么删除账单", items[2], terms)
+    ).toBeGreaterThan(
+      knowledge.scoreKnowledgeItem("管理员怎么删除账单", items[1], terms)
+    );
+    expect(knowledge.scoreKnowledgeItem("管理员怎么删除账单", items[1], terms)).toBe(0);
+
+    const selected = knowledge.selectKnowledgeForAsk("管理员怎么删除账单", items);
+    expect(selected.map((s) => s.item.title)).toContain("权限规则");
+    expect(selected.map((s) => s.item.title)).not.toContain("订单状态");
+
+    expect(knowledge.selectKnowledgeForAsk("zzzzz", items)).toEqual([]);
+  });
+});
+
 async function setupProject() {
   const services = await import("../src/lib/services");
   const owner = await services.setupAdmin("owner", "secret1");

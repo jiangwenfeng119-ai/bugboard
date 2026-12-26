@@ -82,6 +82,7 @@ import {
   profileFromRow,
   type ProjectProfile,
 } from "./project-profile";
+import { syncLegacyEnvironments } from "./project-environments";
 import { allocateProjectCode, assertUsableCode, nextPublicId } from "./ticket-id";
 import { discardAttachmentFile, unlinkStoredPaths, writeAttachmentFile } from "./uploads";
 
@@ -211,7 +212,7 @@ export function createProject(
       ? assertUsableCode(data.code, takenProjectCodes())
       : allocateProjectCode(name, slug, takenProjectCodes());
     try {
-      return getDb()
+      const info = getDb()
         .prepare(
           `INSERT INTO projects (
             name, slug, code, description,
@@ -243,6 +244,13 @@ export function createProject(
           t,
           t
         );
+      const legacyEnv: Partial<Record<"dev_url" | "test_url" | "prod_url" | "verify_env", string>> = {};
+      if (profile.dev_url) legacyEnv.dev_url = profile.dev_url;
+      if (profile.test_url) legacyEnv.test_url = profile.test_url;
+      if (profile.prod_url) legacyEnv.prod_url = profile.prod_url;
+      if (profile.verify_env) legacyEnv.verify_env = profile.verify_env;
+      syncLegacyEnvironments(Number(info.lastInsertRowid), legacyEnv);
+      return info;
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       if (/UNIQUE/i.test(message)) throw new Error("项目名称或缩写冲突，请重试");
@@ -321,37 +329,45 @@ export function updateProject(
       ? existing.code
       : assertUsableCode(data.code, takenProjectCodes(projectId));
   const profile = applyProfilePatch(profileFromRow(existing), data);
-  getDb()
-    .prepare(
-      `UPDATE projects SET
-        name = ?, code = ?, description = ?,
-        product_manager = ?, experience_officer = ?,
-        github_url = ?, default_branch = ?, tech_stack = ?,
-        design_url = ?, docs_url = ?,
-        dev_url = ?, test_url = ?, prod_url = ?,
-        verify_env = ?, agent_notes = ?,
-        updated_at = ?
-      WHERE id = ?`
-    )
-    .run(
-      name,
-      code,
-      description,
-      profile.product_manager,
-      profile.experience_officer,
-      profile.github_url,
-      profile.default_branch,
-      profile.tech_stack,
-      profile.design_url,
-      profile.docs_url,
-      profile.dev_url,
-      profile.test_url,
-      profile.prod_url,
-      profile.verify_env,
-      profile.agent_notes,
-      nowIso(),
-      projectId
-    );
+  const legacyEnv: Partial<Record<"dev_url" | "test_url" | "prod_url" | "verify_env", string>> = {};
+  if (Object.prototype.hasOwnProperty.call(data, "dev_url")) legacyEnv.dev_url = profile.dev_url;
+  if (Object.prototype.hasOwnProperty.call(data, "test_url")) legacyEnv.test_url = profile.test_url;
+  if (Object.prototype.hasOwnProperty.call(data, "prod_url")) legacyEnv.prod_url = profile.prod_url;
+  if (Object.prototype.hasOwnProperty.call(data, "verify_env")) legacyEnv.verify_env = profile.verify_env;
+  getDb().transaction(() => {
+    getDb()
+      .prepare(
+        `UPDATE projects SET
+          name = ?, code = ?, description = ?,
+          product_manager = ?, experience_officer = ?,
+          github_url = ?, default_branch = ?, tech_stack = ?,
+          design_url = ?, docs_url = ?,
+          dev_url = ?, test_url = ?, prod_url = ?,
+          verify_env = ?, agent_notes = ?,
+          updated_at = ?
+        WHERE id = ?`
+      )
+      .run(
+        name,
+        code,
+        description,
+        profile.product_manager,
+        profile.experience_officer,
+        profile.github_url,
+        profile.default_branch,
+        profile.tech_stack,
+        profile.design_url,
+        profile.docs_url,
+        profile.dev_url,
+        profile.test_url,
+        profile.prod_url,
+        profile.verify_env,
+        profile.agent_notes,
+        nowIso(),
+        projectId
+      );
+    syncLegacyEnvironments(projectId, legacyEnv);
+  })();
   return getProject(identity, projectId);
 }
 

@@ -10,10 +10,12 @@ import {
 } from "./project-changes";
 import { appendProjectMemory } from "./handbook";
 import { releasedMemoryLine } from "./handbook-memory";
+import { acceptanceUrl } from "./project-environments";
 import { transitionBug } from "./services";
 import type { Identity, ReleaseResult, ReleaseTrigger } from "./types";
 
 export type { ReleaseResult, ReleaseTrigger };
+export { acceptanceUrl };
 
 const TRIGGERS = new Set<ReleaseTrigger>(["scheduled", "manual", "external"]);
 

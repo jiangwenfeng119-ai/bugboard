@@ -7,12 +7,10 @@ import { IconFolder, IconPlus } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
 import {
   PROFILE_GROUPS,
-  VERIFY_ENV_OPTIONS,
   emptyProfile,
   profileField,
   type ProfileFieldKey,
   type ProjectProfile,
-  type VerifyEnv,
 } from "@/lib/project-profile";
 
 export function CreateProjectForm() {
@@ -201,21 +199,6 @@ export function CreateProjectForm() {
                                   maxLength={field.max}
                                   placeholder="可留空，后续按仓库实际情况填写"
                                 />
-                              ) : field.kind === "verify" ? (
-                                <select
-                                  id={inputId}
-                                  className="bb-select"
-                                  value={profile.verify_env}
-                                  onChange={(e) =>
-                                    setField("verify_env", e.target.value as VerifyEnv)
-                                  }
-                                >
-                                  {VERIFY_ENV_OPTIONS.map((option) => (
-                                    <option key={option.value || "unset"} value={option.value}>
-                                      {option.label}
-                                    </option>
-                                  ))}
-                                </select>
                               ) : (
                                 <input
                                   id={inputId}

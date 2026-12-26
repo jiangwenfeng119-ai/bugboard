@@ -8,14 +8,11 @@ import type { ProjectDocument, ProjectDocumentKind } from "@/lib/project-documen
 import { logoFileError, projectLogoSrc } from "@/lib/project-logo-shared";
 import {
   PROFILE_GROUPS,
-  VERIFY_ENV_OPTIONS,
   profileField,
   profileFromRow,
   profileHref,
-  verifyEnvLabel,
   type ProfileFieldKey,
   type ProjectProfile,
-  type VerifyEnv,
 } from "@/lib/project-profile";
 
 export type ProjectDraft = {
@@ -419,21 +416,6 @@ export function ProjectProfileDialog({
                               rows={5}
                               maxLength={field.max}
                             />
-                          ) : field.kind === "verify" ? (
-                            <select
-                              id={inputId}
-                              className="bb-select"
-                              value={profile.verify_env}
-                              onChange={(event) =>
-                                setField("verify_env", event.target.value as VerifyEnv)
-                              }
-                            >
-                              {VERIFY_ENV_OPTIONS.map((option) => (
-                                <option key={option.value || "unset"} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
                           ) : (
                             <input
                               id={inputId}
@@ -636,8 +618,8 @@ function ProfileView({
                   <ProfileRow
                     key={key}
                     label={profileField(key).label}
-                    value={key === "verify_env" ? verifyEnvLabel(profile.verify_env) : profile[key]}
-                    empty={key === "verify_env" ? profile.verify_env === "" : !profile[key]}
+                    value={profile[key]}
+                    empty={!profile[key]}
                     href={profileField(key).kind === "url" ? profileHref(profile[key]) : null}
                   />
                 )

@@ -126,7 +126,6 @@ export const PROFILE_GROUPS: { title: string; keys: ProfileFieldKey[] }[] = [
     title: "代码与文档",
     keys: ["github_url", "default_branch", "tech_stack", "design_url", "docs_url"],
   },
-  { title: "环境", keys: ["dev_url", "test_url", "prod_url", "verify_env"] },
   { title: "给 Agent 的说明", keys: ["agent_notes"] },
 ];
 
