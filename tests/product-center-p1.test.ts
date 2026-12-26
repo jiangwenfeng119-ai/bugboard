@@ -83,6 +83,166 @@ async function rerunMigrations() {
   return getDb();
 }
 
+describe("product center API routes", () => {
+  it("serves product overview and knowledge to readable users and blocks outsiders", async () => {
+    const { services, admin, qa, project } = await setupProject();
+    const { NextRequest } = await import("next/server");
+    const outsider = await services.createUser(admin, {
+      username: "outsider",
+      password: "secret1",
+      role: "user",
+    });
+    const outsiderId: Identity = {
+      kind: "user",
+      userId: outsider.id,
+      role: "user",
+      username: outsider.username,
+    };
+    const userKey = services.createApiKey(admin, {
+      name: "qa",
+      role: "user",
+      projectIds: [project.id],
+    });
+    const get = (url: string, key: string) =>
+      new NextRequest(url, { headers: { authorization: `Bearer ${key}` } });
+
+    const environment = await import("../src/lib/project-environments");
+    const knowledge = await import("../src/lib/project-knowledge");
+    environment.createEnvironment(admin, project.id, {
+      name: "测试环境",
+      kind: "test",
+      url: "https://test.example.com",
+      is_default: true,
+    });
+    knowledge.createKnowledge(admin, project.id, {
+      category: "rule",
+      title: "账单不能改",
+      body: "看 src/lib/billing.ts",
+    });
+
+    const productRoute = await import("../src/app/api/projects/[id]/product/route");
+    const productCtx = { params: Promise.resolve({ id: String(project.id) }) };
+    const productRes = await productRoute.GET(
+      get(`http://test/api/projects/${project.id}/product`, userKey.rawKey),
+      productCtx
+    );
+    expect(productRes.status).toBe(200);
+    const productBody = await productRes.json();
+    expect(productBody.environments).toHaveLength(1);
+    expect(productBody.knowledge).toHaveLength(1);
+    expect(productBody.handbook.usage).toBe("");
+    expect(productBody.handbook.confirmedPractices).toEqual([]);
+    expect(productBody.freshness.staleNotes).toEqual([]);
+
+    const knowledgeRoute = await import("../src/app/api/projects/[id]/knowledge/route");
+    const listRes = await knowledgeRoute.GET(
+      get(`http://test/api/projects/${project.id}/knowledge?q=账单`, userKey.rawKey),
+      productCtx
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+    expect(listBody.knowledge).toHaveLength(1);
+    expect(listBody.knowledge[0].title).toBe("账单不能改");
+    expect(listBody.knowledge[0].file_refs).toEqual(["src/lib/billing.ts"]);
+    expect(listBody.environments[0].name).toBe("测试环境");
+
+    const { productOverview } = await import("../src/lib/product-center");
+    expect(() => productOverview(outsiderId, project.id)).toThrow("无权访问该项目");
+    expect(qa.kind).toBe("user");
+  });
+
+  it("exposes environments and knowledgeCount on project list and detail", async () => {
+    const { admin, project } = await setupProject();
+    const { NextRequest } = await import("next/server");
+    const adminKey = (await import("../src/lib/services")).createApiKey(admin, {
+      name: "fixer",
+      role: "admin",
+    });
+    const { createEnvironment } = await import("../src/lib/project-environments");
+    const { createKnowledge } = await import("../src/lib/project-knowledge");
+    await createEnvironment(admin, project.id, {
+      name: "测试环境",
+      kind: "test",
+      url: "https://test.example.com",
+      is_default: true,
+      notes: "完整说明不应出现在列表",
+    });
+    await createKnowledge(admin, project.id, {
+      category: "concept",
+      title: "入口",
+      body: "从首页进入",
+    });
+
+    const listRoute = await import("../src/app/api/projects/route");
+    const listRes = await listRoute.GET(
+      new NextRequest("http://test/api/projects", {
+        headers: { authorization: `Bearer ${adminKey.rawKey}` },
+      })
+    );
+    const listBody = await listRes.json();
+    const row = listBody.projects.find((item: { id: number }) => item.id === project.id);
+    expect(row.environments).toEqual([
+      { id: expect.any(Number), name: "测试环境", kind: "test", url: "https://test.example.com", is_default: 1 },
+    ]);
+    expect(JSON.stringify(row.environments)).not.toContain("完整说明不应出现在列表");
+    expect(row.knowledgeCount).toBe(1);
+
+    const detailRoute = await import("../src/app/api/projects/[id]/route");
+    const detailRes = await detailRoute.GET(
+      new NextRequest(`http://test/api/projects/${project.id}`, {
+        headers: { authorization: `Bearer ${adminKey.rawKey}` },
+      }),
+      { params: Promise.resolve({ id: String(project.id) }) }
+    );
+    const detailBody = await detailRes.json();
+    expect(detailBody.environments).toHaveLength(1);
+    expect(detailBody.knowledgeCount).toBe(1);
+    expect(detailBody.project.handbook).toBeTruthy();
+  });
+
+  it("rejects writes from non-admin keys and non-editing users", async () => {
+    const { services, admin, qa, project } = await setupProject();
+    const { NextRequest } = await import("next/server");
+    const userKey = services.createApiKey(admin, {
+      name: "qa",
+      role: "user",
+      projectIds: [project.id],
+    });
+    const request = (method: string, url: string, body: unknown) =>
+      new NextRequest(url, {
+        method,
+        headers: {
+          authorization: `Bearer ${userKey.rawKey}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+    const envRoute = await import("../src/app/api/projects/[id]/environments/route");
+    const envCtx = { params: Promise.resolve({ id: String(project.id) }) };
+    const deniedEnv = await envRoute.POST(
+      request("POST", `http://test/api/projects/${project.id}/environments`, {
+        name: "测试环境",
+        kind: "test",
+      }),
+      envCtx
+    );
+    expect(deniedEnv.status).toBe(403);
+
+    const knowledgeRoute = await import("../src/app/api/projects/[id]/knowledge/route");
+    const deniedKnowledge = await knowledgeRoute.POST(
+      request("POST", `http://test/api/projects/${project.id}/knowledge`, {
+        category: "rule",
+        title: "越权",
+      }),
+      envCtx
+    );
+    expect(deniedKnowledge.status).toBe(403);
+
+    expect(qa.kind).toBe("user");
+  });
+});
+
 describe("product center migrations", () => {
   it("migrates legacy environment fields into cards idempotently", async () => {
     const db = await openDb();

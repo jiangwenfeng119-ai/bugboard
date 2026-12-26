@@ -125,4 +125,68 @@ describe("release MCP tools", () => {
       await client.close();
     }
   });
+
+  it("registers get_project_knowledge and advertises environments on list_projects", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.includes("/knowledge")) {
+        return Response.json({
+          knowledge: [{ id: 3, category: "rule", title: "账单不能改", body: "不要改账单" }],
+          environments: [{ id: 1, name: "测试环境", kind: "test", url: "https://test.example", is_default: 1 }],
+        });
+      }
+      if (url === "https://bugboard.test/api/projects/2/product") {
+        return Response.json({
+          handbook: {
+            usage: "先打开首页",
+            boundaries: "不要改账单",
+            release_notes: "上线前跑测试",
+            decisions: [{ id: 1, conclusion: "accept", public_id: "APP261201001" }],
+            confirmedPractices: [{ public_id: "APP261201002", behavior: "已修好" }],
+          },
+          environments: [{ id: 1, name: "测试环境", kind: "test", url: "https://test.example", is_default: 1 }],
+        });
+      }
+      return Response.json({ error: `unexpected ${url}` }, { status: 500 });
+    });
+
+    const client = await connect();
+    try {
+      const listed = await client.listTools();
+      const byName = new Map(listed.tools.map((tool) => [tool.name, tool]));
+      const description = byName.get("list_projects")?.description || "";
+      expect(description).toContain("environments");
+      expect(description).toContain("knowledgeCount");
+
+      const tool = byName.get("get_project_knowledge");
+      expect(tool).toBeTruthy();
+      expect(tool?.description).toContain("只读");
+      expect(tool?.description).toContain("环境以环境卡为准");
+
+      const result = await client.callTool({
+        name: "get_project_knowledge",
+        arguments: { projectId: 2, category: "rule", q: "账单" },
+      });
+      expect(result.isError).toBeFalsy();
+      const data = JSON.parse(
+        result.content?.find((item) => item.type === "text")?.text || "{}"
+      );
+      expect(data.knowledge).toEqual([
+        { id: 3, category: "rule", title: "账单不能改", body: "不要改账单" },
+      ]);
+      expect(data.usage).toBe("先打开首页");
+      expect(data.boundaries).toBe("不要改账单");
+      expect(data.release_notes).toBe("上线前跑测试");
+      expect(data.decisions).toHaveLength(1);
+      expect(data.confirmedPractices).toHaveLength(1);
+      expect(data.environments[0].name).toBe("测试环境");
+      expect(seen).toContain(
+        "https://bugboard.test/api/projects/2/knowledge?category=rule&q=%E8%B4%A6%E5%8D%95"
+      );
+    } finally {
+      await client.close();
+    }
+  });
 });

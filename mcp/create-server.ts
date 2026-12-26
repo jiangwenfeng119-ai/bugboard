@@ -86,11 +86,54 @@ const transitionNote = z.string().optional().describe("说明 / 修复说明 / �
 
 server.tool(
   "list_projects",
-  "列出当前 Key 可见的项目。每条含 description（项目列表卡片上的说明），以及项目资料：product_manager、experience_officer、github_url、default_branch、tech_stack、design_url、docs_url、dev_url、test_url、prod_url、verify_env、agent_notes、has_logo（是否已有 logo），以及 documents（设计稿和需求文档附件）。每条还有 handbook（usage、boundaries、release_notes、decisions）",
+  "列出当前 Key 可见的项目。每条含 description（项目列表卡片上的说明），以及项目资料：product_manager、experience_officer、github_url、default_branch、tech_stack、design_url、docs_url、dev_url、test_url、prod_url、verify_env、agent_notes、has_logo（是否已有 logo），environments（环境卡，每张含 id、name、kind、url、is_default，不含说明全文），knowledgeCount，以及 documents（设计稿和需求文档附件）。每条还有 handbook（usage、boundaries、release_notes、decisions）",
   {},
   async () => {
     try {
       return textResult(await api("/api/projects"));
+    } catch (e) {
+      return errResult(e);
+    }
+  }
+);
+
+server.tool(
+  "get_project_knowledge",
+  "获取项目知识中心条目，以及现在怎么用、给 Agent 的边界、验收与上线、产品决定。只读。环境以环境卡为准。",
+  {
+    projectId: z.number().int().positive().describe("项目 ID"),
+    category: z
+      .enum(["concept", "flow", "rule", "boundary", "faq", "history"])
+      .optional()
+      .describe("分类筛选"),
+    q: z.string().optional().describe("标题或正文关键词"),
+  },
+  async ({ projectId, category, q }) => {
+    try {
+      const sp = new URLSearchParams();
+      if (category) sp.set("category", category);
+      if (q) sp.set("q", q);
+      const qs = sp.toString();
+      const [knowledgeData, productData] = await Promise.all([
+        api(`/api/projects/${projectId}/knowledge${qs ? `?${qs}` : ""}`),
+        api(`/api/projects/${projectId}/product`),
+      ]);
+      const knowledge = (knowledgeData as { knowledge?: unknown }).knowledge ?? [];
+      const environments =
+        (knowledgeData as { environments?: unknown }).environments ??
+        (productData as { environments?: unknown }).environments ??
+        [];
+      const handbook =
+        (productData as { handbook?: Record<string, unknown> }).handbook || {};
+      return textResult({
+        knowledge,
+        environments,
+        usage: handbook.usage ?? "",
+        boundaries: handbook.boundaries ?? "",
+        release_notes: handbook.release_notes ?? "",
+        decisions: handbook.decisions ?? [],
+        confirmedPractices: handbook.confirmedPractices ?? [],
+      });
     } catch (e) {
       return errResult(e);
     }

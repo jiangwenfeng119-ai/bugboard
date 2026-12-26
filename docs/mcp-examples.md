@@ -63,7 +63,8 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 
 | 工具 | QA | Fixer |
 |------|:--:|:-----:|
-| `list_projects`（含 `handbook`） | ✓ | ✓ |
+| `list_projects`（含 `handbook`、`environments`、`knowledgeCount`） | ✓ | ✓ |
+| `get_project_knowledge`（只读：知识条目加手册四节与产品决定） | ✓ | ✓ |
 | `get_project_stats` | ✓ | ✓ |
 | `list_bugs` / `get_bug` | ✓ | ✓ |
 | `create_bug` | ✓ | ✓ |
@@ -78,6 +79,10 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 | `list_changes` | 能看该项目即可 | 能看该项目即可 |
 | `update_project_docs` / `upload_project_document` / `remove_project_document` | | ✓ |
 | `upload_project_logo` / `remove_project_logo` | | ✓ |
+
+`list_projects` 每条项目的 `environments` 只有 `id`、`name`、`kind`、`url`、`is_default`，不含环境卡说明全文。Agent 复现和验收优先用环境卡：有默认验收卡就用它，没有默认卡就按 `kind` 取 `test`、再取 `dev`；`environments` 为空时才退回旧的 `dev_url`、`test_url`、`prod_url`、`verify_env`。`agent_notes` 仍管启动、测试命令和账号向谁要。
+
+`get_project_knowledge` 参数为 `projectId`，可选 `category`（`concept`、`flow`、`rule`、`boundary`、`faq`、`history`）和 `q`。返回知识条目，以及 `environments`、`usage`、`boundaries`、`release_notes`、`decisions`、`confirmedPractices`。只读；知识条目只作产品背景对照，和代码或当前界面冲突时以代码和界面为准。不新增写知识条目或环境卡的 MCP 工具，Agent 只读。
 
 `stage_attachment` 在进 REST 之前拒绝超过 8MB 的文件。网页上传上限是 50MB。
 

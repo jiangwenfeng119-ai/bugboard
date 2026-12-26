@@ -260,25 +260,47 @@ describe("agent prompt revisions", () => {
 
   it("records what the newest revision changed", () => {
     expect(AGENT_PROMPT_REVISIONS.user[0]).toMatchObject({
+      version: 14,
+      changes: expect.stringContaining("环境卡"),
+    });
+    expect(AGENT_PROMPT_REVISIONS.admin[0]).toMatchObject({
+      version: 26,
+      changes: expect.stringContaining("环境卡"),
+    });
+    expect(AGENT_PROMPT_REVISIONS.user[1]).toMatchObject({
       version: 13,
       changes: expect.stringContaining("接手"),
     });
-    expect(AGENT_PROMPT_REVISIONS.admin[0]).toMatchObject({
+    expect(AGENT_PROMPT_REVISIONS.admin[1]).toMatchObject({
       version: 25,
       changes: expect.stringContaining("接手"),
     });
-    expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("对照补充说明");
-    expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("测试失败先改到通过");
-    expect(AGENT_PROMPT_REVISIONS.admin[1].text).toContain("按「提交前」交单");
     expect(AGENT_PROMPT_REVISIONS.admin[2].text).toContain("对照补充说明");
     expect(AGENT_PROMPT_REVISIONS.admin[2].text).toContain("测试失败先改到通过");
-    expect(AGENT_PROMPT_REVISIONS.admin[2].text).not.toContain("按「提交前」交单");
+    expect(AGENT_PROMPT_REVISIONS.admin[2].text).toContain("按「提交前」交单");
+    expect(AGENT_PROMPT_REVISIONS.admin[3].text).toContain("对照补充说明");
+    expect(AGENT_PROMPT_REVISIONS.admin[3].text).toContain("测试失败先改到通过");
+    expect(AGENT_PROMPT_REVISIONS.admin[3].text).not.toContain("按「提交前」交单");
     expect(AGENT_PROMPT_REVISIONS.release[0]).toMatchObject({
       version: 8,
       changes: expect.stringContaining("当夜照常发布"),
     });
     expect(AGENT_PROMPT_REVISIONS.release[1].text).toContain("当夜不跑发布命令");
     expect(AGENT_PROMPT_REVISIONS.release[1].text).not.toContain("其余复核通过、仍待发布的单当夜照常发布");
+  });
+
+  it("prefers environment cards and reads project knowledge", () => {
+    for (const prompt of [USER_AGENT_PROMPT, ADMIN_AGENT_PROMPT]) {
+      expect(prompt).toContain("environments（环境卡）为准");
+      expect(prompt).toContain("有默认验收卡就用它，没有默认卡就按 kind 取 test、再取 dev");
+      expect(prompt).toContain("environments 为空时才按原来的");
+      expect(prompt).toContain("get_project_knowledge");
+      expect(prompt).toContain("以代码和当前界面为准，并指出冲突");
+      expect(prompt).toContain("agent_notes 仍管启动、测试命令和账号向谁要");
+    }
+    expect(USER_AGENT_PROMPT).toContain("查看用 list_projects、get_project_knowledge");
+    expect(AGENT_PROMPT_REVISIONS.user[1].text).not.toContain("get_project_knowledge");
+    expect(AGENT_PROMPT_REVISIONS.admin[1].text).not.toContain("get_project_knowledge");
   });
 
   it("still names the project on older user and admin prompts", () => {
