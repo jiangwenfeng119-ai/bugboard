@@ -5,6 +5,7 @@ import {
   storedWakeActionsWithReleaseReturn,
 } from "./behavior-shared";
 import { PROFILE_FIELDS } from "./project-profile";
+import { stripHandbookSection } from "./handbook-memory";
 import { allocateProjectCode, nextPublicId } from "./ticket-id";
 
 let _db: Database.Database | null = null;
@@ -263,6 +264,42 @@ CREATE TABLE IF NOT EXISTS rate_events (
   at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_rate_events_bucket ON rate_events(bucket, at);
+
+CREATE TABLE IF NOT EXISTS project_environments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('dev','test','prod','other')),
+  url TEXT NOT NULL DEFAULT '',
+  how_to_verify TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_project_environments_project
+  ON project_environments(project_id, position, id);
+
+CREATE TABLE IF NOT EXISTS project_knowledge (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  category TEXT NOT NULL CHECK(category IN ('concept','flow','rule','boundary','faq','history')),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  source_kind TEXT NOT NULL CHECK(source_kind IN ('manual','ask_run','bug','decision')),
+  source_id INTEGER,
+  source_label TEXT NOT NULL DEFAULT '',
+  file_refs TEXT NOT NULL DEFAULT '[]',
+  actor_type TEXT CHECK(actor_type IS NULL OR actor_type IN ('user','api_key')),
+  actor_id INTEGER,
+  actor_label TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_project_knowledge_project
+  ON project_knowledge(project_id, category, id);
 ${PROJECT_CHANGES_SCHEMA}
 `;
 
@@ -310,6 +347,135 @@ function migrateSchema(db: Database.Database) {
   ensureSeeAlso(db);
   ensureAccountRoles(db);
   ensureBugClientRequest(db);
+  ensureProductCenterSchema(db);
+}
+
+const ENV_NAMES: Record<"dev" | "test" | "prod", string> = {
+  dev: "开发环境",
+  test: "测试环境",
+  prod: "生产环境",
+};
+
+function ensureProductCenterSchema(db: Database.Database) {
+  const hasMeta = (key: string) =>
+    Boolean(db.prepare("SELECT 1 FROM meta WHERE key = ?").get(key));
+  const setMeta = (key: string) =>
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(key, nowIso());
+
+  if (!hasMeta("env_migrated_v1")) {
+    const migrate = db.transaction(() => {
+      const projects = db
+        .prepare("SELECT id, dev_url, test_url, prod_url, verify_env FROM projects ORDER BY id")
+        .all() as {
+        id: number;
+        dev_url: string;
+        test_url: string;
+        prod_url: string;
+        verify_env: string;
+      }[];
+      const hasCards = db.prepare("SELECT 1 FROM project_environments WHERE project_id = ? LIMIT 1");
+      const insert = db.prepare(
+        `INSERT INTO project_environments (
+           project_id, name, kind, url, how_to_verify, notes, owner,
+           position, is_default, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, '', '', '', ?, ?, ?, ?)`
+      );
+      const setDefault = db.prepare(
+        "UPDATE project_environments SET is_default = 1 WHERE project_id = ? AND kind = ?"
+      );
+      const t = nowIso();
+      for (const project of projects) {
+        if (hasCards.get(project.id)) continue;
+        const entries: { kind: "dev" | "test" | "prod"; url: string }[] = [
+          { kind: "dev", url: (project.dev_url || "").trim() },
+          { kind: "test", url: (project.test_url || "").trim() },
+          { kind: "prod", url: (project.prod_url || "").trim() },
+        ];
+        let position = 0;
+        for (const entry of entries) {
+          if (!entry.url) continue;
+          insert.run(
+            project.id,
+            ENV_NAMES[entry.kind],
+            entry.kind,
+            entry.url,
+            position,
+            project.verify_env === entry.kind ? 1 : 0,
+            t,
+            t
+          );
+          position += 1;
+        }
+        const verify = project.verify_env;
+        if (verify === "dev" || verify === "test" || verify === "prod") {
+          setDefault.run(project.id, verify);
+        }
+      }
+      setMeta("env_migrated_v1");
+    });
+    migrate();
+  }
+
+  if (!hasMeta("handbook_memory_migrated_v1")) {
+    const migrate = db.transaction(() => {
+      const rows = db
+        .prepare(
+          "SELECT project_id, usage, boundaries FROM project_handbooks ORDER BY project_id"
+        )
+        .all() as { project_id: number; usage: string; boundaries: string }[];
+      const insertKnowledge = db.prepare(
+        `INSERT INTO project_knowledge (
+           project_id, category, title, body, source_kind, source_id, source_label,
+           file_refs, actor_type, actor_id, actor_label, created_at, updated_at
+         ) VALUES (?, 'history', ?, ?, 'manual', NULL, '从手册自动迁出', '[]', NULL, NULL, '系统', ?, ?)`
+      );
+      const updateBook = db.prepare(
+        `UPDATE project_handbooks SET usage = ?, boundaries = ?, updated_at = ?
+         WHERE project_id = ?`
+      );
+      const t = nowIso();
+      for (const row of rows) {
+        const usage = stripHandbookSection(row.usage, "## 已确认的做法");
+        const boundaries = stripHandbookSection(row.boundaries, "## 产品已经点过的");
+        const changed =
+          usage.body !== row.usage.trim() || boundaries.body !== row.boundaries.trim();
+        if (usage.section) {
+          const lines = usage.section.split("\n").filter(Boolean);
+          const chunks: string[] = [];
+          let current = "";
+          for (const line of lines) {
+            const body = line.length > 3500 ? line.slice(0, 3500) : line;
+            const candidate = current ? `${current}\n${body}` : body;
+            if (candidate.length > 3500) {
+              if (current) chunks.push(current);
+              current = body;
+            } else {
+              current = candidate;
+            }
+            if (body.length === 3500) {
+              chunks.push(current);
+              current = "";
+            }
+          }
+          if (current) chunks.push(current);
+          chunks.forEach((chunk, index) => {
+            insertKnowledge.run(
+              row.project_id,
+              `历史已确认的做法（${index + 1}）`,
+              chunk,
+              t,
+              t
+            );
+          });
+        }
+        if (changed) {
+          updateBook.run(usage.body, boundaries.body, t, row.project_id);
+        }
+      }
+      setMeta("handbook_memory_migrated_v1");
+    });
+    migrate();
+  }
 }
 
 function ensureBugClientRequest(db: Database.Database) {

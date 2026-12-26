@@ -87,6 +87,39 @@ export function appendHandbookEntries(
   return next;
 }
 
+/**
+ * 把某个自动块从手册正文里摘出来：`section` 是该标题下的 `- ` 行（原顺序），
+ * `body` 是删掉整块后的手写正文（只修剪首尾空白）。
+ */
+export function stripHandbookSection(text: string, heading: string) {
+  const source = String(text || "");
+  const headingLine = heading.trim();
+  const lines = source.split(/\r?\n/);
+  const at = lines.findIndex((line) => line.trim() === headingLine);
+  if (at === -1) return { body: source.trim(), section: "" };
+  let end = at + 1;
+  const bullets: string[] = [];
+  while (end < lines.length) {
+    const line = lines[end];
+    if (line.startsWith("- ")) {
+      bullets.push(line.trimEnd());
+      end += 1;
+      continue;
+    }
+    if (line.trim() === "") {
+      end += 1;
+      continue;
+    }
+    break;
+  }
+  const prefix = lines.slice(0, at).join("\n").trim();
+  const suffix = lines.slice(end).join("\n").trim();
+  return {
+    body: [prefix, suffix].filter(Boolean).join("\n\n"),
+    section: bullets.join("\n"),
+  };
+}
+
 function render(prefix: string, heading: string, items: string[], suffix: string) {
   const section = [heading, ...items].join("\n");
   return [prefix, section, suffix].filter((part) => part.trim()).join("\n\n");
