@@ -7460,6 +7460,95 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   margin: 0.35rem 0 0;
 }
 
+.bb-product-freshness {
+  padding: 0.75rem 1rem;
+  border-color: color-mix(in srgb, var(--warning) 30%, var(--line));
+  background: color-mix(in srgb, var(--warning) 8%, white);
+  font-size: 0.85rem;
+}
+
+.bb-product-freshness p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.bb-product-freshness p + p {
+  margin-top: 0.35rem;
+}
+
+.bb-product-group > .bb-title-with-icon {
+  margin-bottom: 0.85rem;
+}
+
+.bb-product-group-title {
+  margin: 1.25rem 0 0.85rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+
+.bb-product-knowledge {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.bb-product-knowledge > .bb-section-card,
+.bb-product-knowledge > .bb-card {
+  margin-bottom: 0;
+  box-shadow: none;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--line) 55%, white);
+}
+
+.bb-env-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+
+.bb-env-card {
+  padding: 0.9rem 1rem;
+  background: #fff;
+  box-shadow: none;
+}
+
+.bb-env-card.is-default {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.bb-env-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.bb-env-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.bb-env-card p {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.bb-code-graph-full {
+  margin-top: 0.75rem;
+}
+
+.bb-code-graph-full summary {
+  cursor: pointer;
+  color: var(--accent-strong);
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
 .bb-ask-actions {
   display: flex;
   flex-wrap: wrap;

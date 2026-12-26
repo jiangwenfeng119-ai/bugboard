@@ -46,7 +46,7 @@ export function ProjectTabs({
     },
     {
       href: `${base}/handbook`,
-      label: "手册",
+      label: "产品",
       icon: <IconPencil size={15} />,
       match: (p: string) => p.startsWith(`${base}/handbook`),
     },
