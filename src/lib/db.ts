@@ -819,7 +819,7 @@ function ensureLocalAgents(db: Database.Database) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       project_id INTEGER NOT NULL,
       name TEXT NOT NULL,
-      kind TEXT NOT NULL CHECK(kind IN ('cursor','zcode','command')),
+      kind TEXT NOT NULL CHECK(kind IN ('cursor','zcode','dsh','hermes','command')),
       command TEXT NOT NULL DEFAULT '',
       enabled INTEGER NOT NULL DEFAULT 1,
       sort_index INTEGER NOT NULL,
@@ -827,6 +827,36 @@ function ensureLocalAgents(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_local_agents_project ON project_local_agents(project_id, sort_index);
   `);
+  const table = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project_local_agents'")
+    .get() as { sql: string } | undefined;
+  if (table && !table.sql.includes("'dsh'")) {
+    const rebuild = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE project_local_agents_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL CHECK(kind IN ('cursor','zcode','dsh','hermes','command')),
+          command TEXT NOT NULL DEFAULT '',
+          enabled INTEGER NOT NULL DEFAULT 1,
+          sort_index INTEGER NOT NULL,
+          FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+        );
+        INSERT INTO project_local_agents_new (id, project_id, name, kind, command, enabled, sort_index)
+        SELECT id, project_id, name, kind, command, enabled, sort_index FROM project_local_agents;
+        DROP TABLE project_local_agents;
+        ALTER TABLE project_local_agents_new RENAME TO project_local_agents;
+        CREATE INDEX IF NOT EXISTS idx_local_agents_project ON project_local_agents(project_id, sort_index);
+      `);
+    });
+    db.pragma("foreign_keys = OFF");
+    try {
+      rebuild();
+    } finally {
+      db.pragma("foreign_keys = ON");
+    }
+  }
 }
 
 function ensureReleaseConfig(db: Database.Database) {

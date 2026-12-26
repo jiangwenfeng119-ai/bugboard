@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { actorFromIdentity } from "./auth";
 import { getHandbook } from "./handbook";
+import { enabledAgentPayload } from "./dispatch";
 import {
   ASK_MAP_QUESTION,
   answerWithoutJudgment,
@@ -458,6 +459,7 @@ export async function startAsk(
       githubUrl: project.github_url,
       defaultBranch: project.default_branch,
     },
+    agents: enabledAgentPayload(project.id),
   };
   const body = JSON.stringify(payload);
   getDb().prepare("UPDATE ask_runs SET payload = ?, status_line = ? WHERE id = ?").run(body, "已交给代码机", row.id);

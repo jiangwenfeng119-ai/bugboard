@@ -32,7 +32,7 @@ export type DispatchReason =
   | "test"
   | "organize";
 
-export type LocalAgentKind = "cursor" | "zcode" | "command";
+export type LocalAgentKind = "cursor" | "zcode" | "dsh" | "hermes" | "command";
 
 export type LocalAgent = {
   id: number;
@@ -400,7 +400,7 @@ function readLocalAgents(projectId: number): LocalAgent[] {
   }));
 }
 
-function enabledAgentPayload(projectId: number) {
+export function enabledAgentPayload(projectId: number) {
   const config = readConfig(projectId);
   if (!config?.local_agents_saved) return undefined;
   return readLocalAgents(projectId)
@@ -413,7 +413,13 @@ export function normalizeLocalAgents(input: LocalAgentInput[]): LocalAgentInput[
   return input.map((item) => {
     const name = item.name.trim();
     if (!name || name.length > 40) throw new Error("agent 名称无效");
-    if (item.kind !== "cursor" && item.kind !== "zcode" && item.kind !== "command") {
+    if (
+      item.kind !== "cursor" &&
+      item.kind !== "zcode" &&
+      item.kind !== "dsh" &&
+      item.kind !== "hermes" &&
+      item.kind !== "command"
+    ) {
       throw new Error("agent 类型无效");
     }
     const command = item.kind === "command" ? assertLocalAgentCommand(item.command || "") : "";
@@ -628,10 +634,17 @@ export function listDispatchOverviews(identity: Identity): DispatchOverview[] {
   });
 }
 
+export const DEFAULT_LOCAL_AGENTS: Omit<LocalAgent, "id">[] = [
+  { name: "本机 Cursor", kind: "cursor", command: "", enabled: true },
+  { name: "ZCode", kind: "zcode", command: "", enabled: true },
+  { name: "DSH", kind: "dsh", command: "", enabled: true },
+  { name: "Hermes Agent", kind: "hermes", command: "", enabled: true },
+];
+
 function localAgentsForSettings(projectId: number, saved: boolean): LocalAgent[] {
   const rows = readLocalAgents(projectId);
   if (rows.length || saved) return rows;
-  return [{ id: 0, name: "本机 Cursor", kind: "cursor", command: "", enabled: true }];
+  return DEFAULT_LOCAL_AGENTS.map((agent, index) => ({ id: -(index + 1), ...agent }));
 }
 
 export function saveDispatchSettings(

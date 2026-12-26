@@ -60,6 +60,8 @@ const TARGET_LABEL: Record<string, string> = {
 const KIND_LABEL: Record<LocalAgentKind, string> = {
   cursor: "本机 Cursor",
   zcode: "ZCode",
+  dsh: "DSH",
+  hermes: "Hermes Agent",
   command: "自定义命令",
 };
 
@@ -89,7 +91,12 @@ function agentDrafts(settings: DispatchSettings): AgentDraft[] {
 }
 
 function blankAgents(): AgentDraft[] {
-  return [{ key: "default-cursor", name: "本机 Cursor", kind: "cursor", command: "", enabled: true }];
+  return [
+    { key: "default-cursor", name: "本机 Cursor", kind: "cursor", command: "", enabled: true },
+    { key: "default-zcode", name: "ZCode", kind: "zcode", command: "", enabled: true },
+    { key: "default-dsh", name: "DSH", kind: "dsh", command: "", enabled: true },
+    { key: "default-hermes", name: "Hermes Agent", kind: "hermes", command: "", enabled: true },
+  ];
 }
 
 const STATUS_LABEL: Record<DispatchRecent["status"], string> = {
@@ -660,7 +667,16 @@ function DispatchEditor({
       setError("本机 Agent 最多 8 个");
       return;
     }
-    const name = kind === "cursor" ? "本机 Cursor" : kind === "zcode" ? "ZCode" : "自定义命令";
+    const name =
+      kind === "cursor"
+        ? "本机 Cursor"
+        : kind === "zcode"
+          ? "ZCode"
+          : kind === "dsh"
+            ? "DSH"
+            : kind === "hermes"
+              ? "Hermes Agent"
+              : "自定义命令";
     setAgents((prev) => [
       ...prev,
       { key: `new-${kind}-${prev.length}-${Date.now()}`, name, kind, command: "", enabled: true },
@@ -838,7 +854,7 @@ function DispatchEditor({
         <div className="bb-field">
           <span className="bb-label">本机 Agent</span>
           <p className="bb-field-hint">
-            按从上到下的顺序尝试。还没保存过这份名单时，由 wake 配置里的 Agent 接手，默认是 Cursor。
+            按从上到下的顺序尝试，前一个额度用光时自动切换下一个。还没保存过这份名单时，默认按 Cursor、ZCode、DSH、Hermes Agent 的顺序尝试。
           </p>
           <ul className="bb-agent-list">
             {agents.map((item, index) => (
@@ -918,6 +934,12 @@ function DispatchEditor({
             </button>
             <button type="button" className="bb-btn bb-btn-secondary" onClick={() => addAgent("zcode")}>
               添加 ZCode
+            </button>
+            <button type="button" className="bb-btn bb-btn-secondary" onClick={() => addAgent("dsh")}>
+              添加 DSH
+            </button>
+            <button type="button" className="bb-btn bb-btn-secondary" onClick={() => addAgent("hermes")}>
+              添加 Hermes Agent
             </button>
             <button type="button" className="bb-btn bb-btn-secondary" onClick={() => addAgent("command")}>
               添加自定义命令
