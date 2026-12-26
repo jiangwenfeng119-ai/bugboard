@@ -13,98 +13,6 @@ export function usableAskSession(value) {
   return id;
 }
 
-export function assertCloneUrl(url) {
-  const value = String(url || "").trim();
-  if (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:\.git)?$/.test(value)) return value;
-  if (/^git@github\.com:[\w.-]+\/[\w.-]+(?:\.git)?$/.test(value)) return value;
-  return "";
-}
-
-export function assertAskBranch(value) {
-  const branch = String(value || "").trim();
-  if (!branch) return "";
-  if (!/^[\w][\w./-]{0,118}$/.test(branch) || branch.includes("..") || branch.endsWith("/") || branch.endsWith(".")) {
-    throw new Error("默认分支无效");
-  }
-  return branch;
-}
-
-function canonicalRemote(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return "";
-  const ssh = value.match(/^git@([^:/\s]+):([^/\s].*)$/i);
-  if (ssh) {
-    const host = ssh[1].toLowerCase();
-    const pathName = ssh[2].replace(/\.git$/i, "").replace(/\/+$/, "").replace(/^\/+/, "");
-    return `${host}/${pathName}`.toLowerCase();
-  }
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
-    const pathName = url.pathname.replace(/\.git$/i, "").replace(/\/+$/, "").replace(/^\/+/, "");
-    return `${url.hostname.toLowerCase()}/${pathName}`.toLowerCase();
-  } catch {
-    return "";
-  }
-}
-
-export function askOriginsMatch(originUrl, githubUrl) {
-  const origin = canonicalRemote(originUrl);
-  const github = canonicalRemote(githubUrl);
-  return Boolean(origin) && origin === github;
-}
-
-export function planAskMirror(input) {
-  const url = assertCloneUrl(input.githubUrl);
-  let branch = "";
-  try {
-    branch = assertAskBranch(input.defaultBranch);
-  } catch (error) {
-    return { action: "refuse", reason: error instanceof Error ? error.message : "默认分支无效" };
-  }
-  if (!String(input.githubUrl || "").trim()) {
-    return { action: "refuse", reason: "这个项目还没有代码仓，请直接写报障" };
-  }
-  if (!url) return { action: "refuse", reason: "代码仓地址无效" };
-  if (!input.exists) return { action: "clone", url, branch };
-  if (!input.isGit) return { action: "refuse", reason: "问答目录不是 git 仓库" };
-  if (!askOriginsMatch(input.originUrl, url)) {
-    return { action: "refuse", reason: "问答目录的 origin 和代码仓不一致" };
-  }
-  const head = String(input.headBranch || "").trim();
-  const target = branch || head;
-  if (!target) return { action: "refuse", reason: "项目没有默认分支" };
-  if (input.dirty) {
-    return { action: "refuse", reason: "项目目录有未提交改动，问答只读，不同步也不重置" };
-  }
-  if (input.ahead > 0 || (branch && head && head !== branch)) {
-    return { action: "refuse", reason: "项目目录不在默认分支或有本地提交，问答只读，不改动分支" };
-  }
-  if (input.behind > 0) return { action: "ff", branch: target };
-  return { action: "ready", branch: target };
-}
-
-export function cloneUrlForMachine(url) {
-  return String(url || "").replace(/^https:\/\/github\.com\//, "git@github.com:");
-}
-
-export function askGitSteps(plan, dir, askRoot) {
-  if (plan.action === "clone") {
-    const args = ["clone", "--single-branch"];
-    if (plan.branch) args.push("--branch", plan.branch);
-    args.push(cloneUrlForMachine(plan.url), dir);
-    return [{ cwd: askRoot, args }];
-  }
-  if (plan.action === "ff") {
-    return [
-      { cwd: dir, args: ["fetch", "origin"] },
-      { cwd: dir, args: ["pull", "--ff-only", "origin", plan.branch] },
-    ];
-  }
-  // 共享开发目录只读：不再生成 checkout -B / reset --hard / clean -fd。
-  return [];
-}
-
 const ASK_CUT = /在哪里|在哪|是什么|怎么|如何|有没有|是否|请问|能不能|可以吗|为什么|什么原因/;
 const ASK_SPLIT = /[啊呢吧吗呀？?！!。，,、\s的里并后和与或把被让给从到]+/;
 const ASK_EDGE = /^(请|帮我|希望|目前|现在|这个|那个|一个|我们|你们|他们)+|(生成|之后|之前|里面|当中|相关|问题|优化|修改|显示|无法|不能|没有|一下)+$/g;
@@ -117,7 +25,8 @@ const FEATURE_WORD =
 const SCREENISH = new RegExp(FEATURE_WORD);
 
 export function isFeatureMapPrompt(prompt) {
-  return String(prompt || "").includes("请根据当前默认分支列出功能模块和用户入口");
+  const text = String(prompt || "");
+  return text.includes("列出功能模块和用户入口");
 }
 
 export function questionFromPrompt(prompt) {
@@ -439,8 +348,8 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
   const lines = [
     String(prompt || "").trimEnd(),
     "",
-    "这次只读当前工作区。它与开发、修复、发布共用同一套检出与分支；你只读，不要改文件，不要提交。",
-    "先看附上的图片，再看相关页面的代码。按下面的确认规则作答。查表结果只供对照，以代码和图片为准。",
+    "这次只读当前工作区里的代码。只理解问题、查询现有代码、回答问题；不要改文件，不要提交。",
+    "先理解问题，直接读相关代码，先看附上的图片，尽快给出准确、简洁的回答。按下面的确认规则作答。查表结果只供对照，以当前代码和图片为准。",
   ];
   if (asksExistence(question)) {
     const focus = existenceFocus(question);

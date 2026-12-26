@@ -5,7 +5,7 @@ import { spawnSync } from "child_process";
 import os from "os";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { enqueueAsk, executeAsk, syncAskMirror } from "../scripts/ask-runner.mjs";
+import { enqueueAsk, executeAsk } from "../scripts/ask-runner.mjs";
 
 function gitOk(stdout = "") {
   return { code: 0, stdout, stderr: "" };
@@ -47,71 +47,6 @@ function askConfig(root: string, extra: Record<string, unknown> = {}) {
 }
 
 describe("ask runner", () => {
-  it("clones when the mirror directory is missing", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
-    const dir = path.join(root, "EMH");
-    const calls: string[][] = [];
-    const git = (_cwd: string, args: string[]) => {
-      calls.push(args);
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return gitOk("abc1234\n");
-      return gitOk();
-    };
-    const synced = syncAskMirror(
-      {
-        dir,
-        askRoot: root,
-        githubUrl: "https://github.com/acme/emh",
-        defaultBranch: "release/1.0",
-      },
-      git
-    );
-    expect(synced.sha).toBe("abc1234");
-    expect(calls.some((args) => args[0] === "clone" && args.includes("release/1.0"))).toBe(true);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  it("skips fetch when the mirror was just updated and is already current", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
-    const dir = path.join(root, "EMH");
-    fs.mkdirSync(path.join(dir, ".git"), { recursive: true });
-    fs.writeFileSync(path.join(dir, ".git", "FETCH_HEAD"), "abc\n");
-    const calls: string[][] = [];
-    const git = (_cwd: string, args: string[]) => {
-      calls.push(args);
-      if (args[0] === "rev-parse" && args[1] === "--is-inside-work-tree") return gitOk("true\n");
-      if (args[0] === "remote") return gitOk("git@github.com:acme/emh.git\n");
-      if (args[0] === "rev-parse" && args[1] === "--abbrev-ref") return gitOk("release/1.0\n");
-      if (args[0] === "status") return gitOk("");
-      if (args[0] === "rev-list") return gitOk("0\t0\n");
-      if (args[0] === "rev-parse" && args[1] === "HEAD") return gitOk("abc1234\n");
-      return gitOk();
-    };
-    const synced = syncAskMirror(
-      {
-        dir,
-        askRoot: root,
-        githubUrl: "https://github.com/acme/emh",
-        defaultBranch: "release/1.0",
-      },
-      git
-    );
-    expect(synced.sha).toBe("abc1234");
-    expect(calls.some((args) => args[0] === "fetch")).toBe(false);
-    const stale = syncAskMirror(
-      {
-        dir,
-        askRoot: root,
-        githubUrl: "https://github.com/acme/emh",
-        defaultBranch: "release/1.0",
-      },
-      git,
-      Date.now() + 3 * 60 * 1000
-    );
-    expect(stale.sha).toBe("abc1234");
-    expect(calls.some((args) => args[0] === "fetch")).toBe(true);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   it("kills the agent and reports a revert when a write tool appears", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
     const events: { kind?: string; text?: string }[] = [];
@@ -136,7 +71,7 @@ describe("ask runner", () => {
       {
         runId: 4,
         callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
-        prompt: "请根据当前默认分支列出功能模块和用户入口。\n<question>\n只回答\n</question>",
+        prompt: "请根据当前工作区里的代码列出功能模块和用户入口。\n<question>\n只回答\n</question>",
         project: {
           code: "EMH",
           githubUrl: "https://github.com/acme/emh",
@@ -413,7 +348,7 @@ describe("ask runner", () => {
     expect(args).toContain("--workspace");
     expect(args[args.indexOf("--workspace") + 1]).toBe(cwd);
     expect(args).not.toContain("--force");
-    expect(args.join("\n")).toContain("共用同一套检出与分支");
+    expect(args.join("\n")).toContain("只读当前工作区里的代码");
     expect(events.some((event) => event.kind === "status" && event.text === "正在对照项目代码")).toBe(true);
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(real, { recursive: true, force: true });
@@ -743,21 +678,106 @@ describe("ask runner", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("does not reset or clean the shared checkout when it is already dirty", async () => {
+  it("answers directly in a dirty, diverged, non-default-branch checkout without syncing", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
     const dir = gitRepo(root);
     spawnSync("git", ["remote", "add", "origin", "git@github.com:acme/emh.git"], { cwd: dir, encoding: "utf8" });
     fs.writeFileSync(path.join(dir, "developer-edit.ts"), "dev dirty\n");
-    let threw = false;
-    try {
-      syncAskMirror({ dir, askRoot: root, githubUrl: "https://github.com/acme/emh", defaultBranch: "main" });
-    } catch (error) {
-      threw = true;
-      expect(String(error)).toMatch(/未提交/);
-    }
-    expect(threw).toBe(true);
+    fs.writeFileSync(path.join(dir, "tracked-untracked.ts"), "dev untracked\n");
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    const calls: string[][] = [];
+    const git = (_cwd: string, cmd: string[]) => {
+      calls.push(cmd);
+      if (cmd[0] === "rev-parse" && cmd[1] === "HEAD") return gitOk("abc1234\n");
+      if (cmd[0] === "status") return gitOk(" M developer-edit.ts\n");
+      return gitOk();
+    };
+    const events: { kind?: string; text?: string }[] = [];
+    const result = await executeAsk(
+      { ...askConfig(root), bugboardUrl: "http://127.0.0.1:3080", secrets: ["whsec_test"], callbackSecret: "whsec_test" },
+      {
+        runId: 78,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n按钮没反应\n</question>",
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "main" },
+      },
+      {
+        git,
+        post: async (_url: string, body: string) => {
+          events.push(JSON.parse(body));
+          return { status: 200, json: { skip: false } };
+        },
+        spawnAgent: () => {
+          setImmediate(() => {
+            child.stdout.emit("data", `${JSON.stringify({ type: "result", result: "这是现有功能坏了。\n判断：建议报障" })}\n`);
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(result).toMatchObject({ sha: "abc1234" });
+    expect(calls.some((cmd) => ["fetch", "pull", "checkout", "reset", "clean"].includes(cmd[0]))).toBe(false);
     expect(fs.readFileSync(path.join(dir, "developer-edit.ts"), "utf8")).toBe("dev dirty\n");
+    expect(fs.readFileSync(path.join(dir, "tracked-untracked.ts"), "utf8")).toBe("dev untracked\n");
+    expect(events.some((event) => event.kind === "probe")).toBe(false);
+    expect(events.some((event) => event.kind === "done")).toBe(true);
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("answers even when the checkout has no commits or remote", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = spawnSync("mktemp", ["-d"], { encoding: "utf8" }).stdout.trim();
+    const repo = path.join(dir, "EMH");
+    fs.mkdirSync(repo, { recursive: true });
+    spawnSync("git", ["init", "-q"], { cwd: repo, encoding: "utf8" });
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    const git = (_cwd: string, cmd: string[]) => {
+      if (cmd[0] === "rev-parse" && cmd[1] === "HEAD") return { code: 128, stdout: "", stderr: "no head" };
+      return gitOk();
+    };
+    const events: { kind?: string; text?: string }[] = [];
+    const result = await executeAsk(
+      { askRoot: root, projects: { EMH: repo }, bugboardUrl: "http://127.0.0.1:3080", secrets: ["whsec_test"], callbackSecret: "whsec_test" },
+      {
+        runId: 79,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n按钮没反应\n</question>",
+        project: { code: "EMH", githubUrl: "", defaultBranch: "" },
+      },
+      {
+        git,
+        post: async (_url: string, body: string) => {
+          events.push(JSON.parse(body));
+          return { status: 200, json: { skip: false } };
+        },
+        spawnAgent: () => {
+          setImmediate(() => {
+            child.stdout.emit("data", `${JSON.stringify({ type: "result", result: "这是现有功能坏了。\n判断：建议报障" })}\n`);
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(result).toMatchObject({ sha: "" });
+    expect(events.some((event) => event.kind === "done")).toBe(true);
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it("never resets the branch, never writes exclude, and keeps images outside the checkout", async () => {

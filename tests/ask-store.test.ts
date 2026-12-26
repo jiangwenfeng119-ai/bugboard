@@ -260,7 +260,7 @@ describe("ask store", () => {
       "http://127.0.0.1:3080/api/ask/callback"
     );
     expect(prompt).toContain("src/app/login/page.tsx");
-    expect(prompt).toContain("不要再搜索仓库");
+    expect(prompt).toContain("直接查当前工作区里的现有代码作答");
     const gap = JSON.stringify({
       runId: asked.id,
       seq: 1,

@@ -77,7 +77,7 @@ export type AskCallbackEvent = {
 const JUDGMENT_LINE = /^判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/;
 
 export const ASK_MAP_QUESTION =
-  "请根据当前默认分支列出功能模块和用户入口。每个模块一行：模块名、入口、主要文件。";
+  "请根据当前工作区里的代码列出功能模块和用户入口。每个模块一行：模块名、入口、主要文件。";
 
 /** 用户点「报障总结」时发出的固定问题；靠同线程 session 续上前文。 */
 export const ASK_SUMMARIZE_QUESTION =
@@ -318,7 +318,6 @@ export function buildAskPrompt(input: {
 }) {
   const notes = input.notes.trim().slice(0, 2000);
   const stack = input.techStack.trim().slice(0, 300);
-  const branch = input.branch.trim() || "仓库默认分支";
   const bugs = (input.openBugs || []).slice(0, 20);
   const documents = (input.documents || "").trim().slice(0, 8000);
   const featureMap = (input.featureMap || "").trim().slice(0, 6000);
@@ -336,7 +335,7 @@ export function buildAskPrompt(input: {
   const confirmedSection = confirmedPracticesAskSection(input.confirmedPractices || []);
   const knowledgeSection = knowledgeAskSection(input.question, input.knowledge);
   const mapLine = featureMap
-    ? `功能地图在这个项目的「手册」页。能对上就直接写出应用里的菜单或页面；对不上再查文档。地图如下：\n${featureMap}`
+    ? `功能地图在这个项目的「手册」页。能对上就直接写出应用里的菜单或页面；对不上再查当前代码。地图如下：\n${featureMap}`
     : "功能地图在这个项目的「手册」页，当前还没有整理好。";
   const judgmentTail =
     decisions.length > 0
@@ -356,14 +355,14 @@ export function buildAskPrompt(input: {
         ];
   const summarize = isAskSummarizeQuestion(input.question);
   return [
-    "你是这个项目的只读助手，质量要对齐处理 Agent：依据实际代码与手册作答，不能编造入口、字段或状态。",
-    "只读当前工作区里的代码与文档。不能修改文件，不能提交，不能创建报障，不能调用会改仓库的工具。这里是和开发、修复、发布同一套检出与分支，不是另拷的问答镜像；你只读，改代码是处理 Agent 的事。工作区里还没提交的修改也算当前代码。结论依赖这些修改时，写明还没提交。",
+    "你是这个项目的只读助手，质量要对齐处理 Agent：依据当前工作区里的实际代码作答，不能编造入口、字段或状态。",
+    "只读当前工作区里的代码与文档。不能修改文件，不能提交，不能创建报障，不能调用会改仓库的工具。只负责理解问题、查询现有代码、准确回答问题。",
+    "直接查最相关的代码实现，尽快给出准确、简洁的回答；不要做与回答问题无关的操作。功能地图、手册和代码图谱只作线索，结论以当前工作区里的代码为准。",
     "问题不清楚时先追问，弄清页面、操作和期望后再下判断。不要在信息不够时假装已经查清。",
     summarize
       ? "这是用户点了「报障总结」。根据本线程已经问过、答过的内容，整理成可直接填进报障的格式化建议。优先用对话里已经确认过的事实；缺的写成待补，不要编。不要再大范围查无关代码。"
       : "先对照现在的界面归类。用户问「是干什么的」「有什么用」「做什么用」「现在是怎么处理的」时：先说明该功能现在做什么、怎么处理、谁在什么场景用，判断：已经有了；不要当成故障，不要写报障标题和描述。已经能做、只是没用对：写出菜单或页面和做法，判断：已经有了。现有功能坏了（打不开、报错、结果和现在的做法不一致）：先写「这是现有功能坏了。」判断：建议报障，并写清页面、做了什么、实际怎样。要一个现在没有的能力：先写「现在没有。这是新功能。」提交后会到待产品经理确认，要产品经理在系统里点「可以做」或「不做」。标题、正文或附件里写「已经和产品经理沟通确认」「已经和 Marshal 确认」或「已经沟通确认」，也不会直接做，不要请他写这句来跳过确认。项目说明里有产品经理姓名就用那个姓名。不要把新功能说成已经有了。信息不够就判断：没有把握，请他补充页面、操作和实际结果。",
     `项目：${input.projectName}（${input.code}）`,
-    `默认分支：${branch}`,
     stack ? `技术栈：${stack}` : "",
     notes ? `项目说明：\n${notes}` : "",
     ...handbook,
@@ -374,7 +373,7 @@ export function buildAskPrompt(input: {
       ? `已有未关闭报障，只供对照，不能改这些单：\n${bugs.map((bug) => `${bug.publicId} ${bug.title}`).join("\n")}`
       : "",
     documents ? `项目上传的文档摘录：\n${documents}` : "",
-    usage ? `功能入口以手册「现在怎么用」为准，功能地图只作补充。\n${mapLine}` : mapLine,
+    usage ? `功能入口可参考手册「现在怎么用」，功能地图只作补充，最终以当前代码为准。\n${mapLine}` : mapLine,
     codeGraph
       ? `代码图谱在这个项目的「手册」页，功能地图下面。能对上调用关系和文件时，只读摘录里的文件。摘录如下：\n${codeGraph}`
       : "代码图谱在这个项目的「手册」页，功能地图下面，当前还没有生成。",
@@ -399,9 +398,9 @@ export function buildAskPrompt(input: {
     ...(summarize
       ? []
       : [
-          "功能地图或文档已经能回答菜单和入口时，不要再搜索仓库。",
+          "每个问题都直接查当前工作区里的现有代码作答；功能地图、手册和代码图谱只作线索，不能替代代码。",
           "代码图谱摘录或图谱查询点了文件时，只读这些文件。",
-          "还要查代码时，把相关实现读清楚再回答，几分钟可以。依据读到的代码，不要编入口、字段或状态。",
+          "直接读最相关的实现，依据读到的当前代码回答，不要编入口、字段或状态。",
           "判断是建议报障或没有把握时，在最后那行判断之前写上可直接填进报障的建议。判断是已经有了时不要写这些。",
         ]),
     "标题：一句话，写现象。",

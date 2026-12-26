@@ -3,11 +3,9 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   appendDeepBrief,
   askEnv,
-  askGitSteps,
   askSearchTerms,
   buildAskArgv,
   callbackAllowed,
@@ -23,7 +21,6 @@ import {
   featureMapFromPrompt,
   isFeatureMapPrompt,
   parseAskStreamLine,
-  planAskMirror,
   questionFromPrompt,
   headingLabels,
   phraseLabels,
@@ -71,39 +68,6 @@ export function gitSync(cwd, args) {
   };
 }
 
-export function inspectAskMirror(dir, git = gitSync) {
-  if (!fs.existsSync(dir)) {
-    return { exists: false, isGit: false, originUrl: "", dirty: false, ahead: 0, behind: 0, headBranch: "" };
-  }
-  const inside = git(dir, ["rev-parse", "--is-inside-work-tree"]);
-  if (inside.code !== 0 || inside.stdout.trim() !== "true") {
-    return { exists: true, isGit: false, originUrl: "", dirty: false, ahead: 0, behind: 0, headBranch: "" };
-  }
-  const origin = git(dir, ["remote", "get-url", "origin"]);
-  const branch = git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const porcelain = git(dir, ["status", "--porcelain"]);
-  const headBranch = branch.code === 0 ? branch.stdout.trim() : "";
-  let ahead = 0;
-  let behind = 0;
-  if (headBranch && headBranch !== "HEAD") {
-    const counts = git(dir, ["rev-list", "--left-right", "--count", `origin/${headBranch}...HEAD`]);
-    const match = counts.stdout.trim().match(/^(\d+)\t(\d+)$/);
-    if (counts.code === 0 && match) {
-      behind = Number(match[1]);
-      ahead = Number(match[2]);
-    }
-  }
-  return {
-    exists: true,
-    isGit: true,
-    originUrl: origin.code === 0 ? origin.stdout.trim() : "",
-    dirty: porcelain.stdout.split("\n").some((line) => line.trim()),
-    ahead,
-    behind,
-    headBranch,
-  };
-}
-
 export function assertAskRoot(root) {
   if (!root || typeof root !== "string") throw new Error("没有配置问答目录 askRoot");
   const abs = path.resolve(root);
@@ -113,67 +77,6 @@ export function assertAskRoot(root) {
   if (real === home || real === path.parse(real).root) throw new Error("问答目录不能是用户主目录或磁盘根目录");
   if (fs.existsSync(path.join(real, "wake.config.json"))) throw new Error("问答目录里不能放叫醒配置");
   return real;
-}
-
-function runSteps(steps, git) {
-  for (const step of steps) {
-    const result = git(step.cwd, step.args);
-    if (!result || result.code !== 0) {
-      throw new Error(String(result?.stderr || result?.stdout || "同步代码失败").trim().slice(0, 300));
-    }
-  }
-}
-
-export const ASK_FETCH_FRESH_MS = 90_000;
-
-export function fetchHeadAge(dir, now = Date.now()) {
-  try {
-    return now - fs.statSync(path.join(dir, ".git", "FETCH_HEAD")).mtimeMs;
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
-export function syncAskMirror(input, git = gitSync, now = Date.now()) {
-  const facts = inspectAskMirror(input.dir, git);
-  if (facts.exists && facts.isGit && fetchHeadAge(input.dir, now) < ASK_FETCH_FRESH_MS) {
-    const cached = planAskMirror({
-      githubUrl: input.githubUrl,
-      defaultBranch: input.defaultBranch,
-      ...facts,
-    });
-    if (cached.action === "ready") return finishSha(input.dir, git, cached.branch || facts.headBranch);
-  }
-  const first = planAskMirror({
-    githubUrl: input.githubUrl,
-    defaultBranch: input.defaultBranch,
-    ...facts,
-    ahead: 0,
-    behind: 0,
-  });
-  if (first.action === "refuse") throw new Error(first.reason);
-  if (first.action === "clone") {
-    runSteps(askGitSteps(first, input.dir, input.askRoot), git);
-    return finishSha(input.dir, git, first.branch);
-  }
-  const fetched = git(input.dir, ["fetch", "origin"]);
-  if (!fetched || fetched.code !== 0) {
-    throw new Error(String(fetched?.stderr || "git fetch 失败").trim().slice(0, 300));
-  }
-  const after = inspectAskMirror(input.dir, git);
-  const plan = planAskMirror({
-    githubUrl: input.githubUrl,
-    defaultBranch: input.defaultBranch,
-    ...after,
-  });
-  if (plan.action === "refuse") throw new Error(plan.reason);
-  if (plan.action !== "ready") {
-    runSteps(
-      askGitSteps(plan, input.dir, input.askRoot).filter((step) => step.args[0] !== "fetch"),
-      git
-    );
-  }
-  return finishSha(input.dir, git, plan.branch || after.headBranch);
 }
 
 function addInterfaceFile(files, full) {
@@ -293,15 +196,15 @@ function manualExcerpts(dir, hits) {
   return chunks.join("\n");
 }
 
-function finishSha(dir, git, branch) {
-  const head = git(dir, ["rev-parse", "HEAD"]);
-  const sha = String(head?.stdout || "").trim();
-  if (!head || head.code !== 0 || !/^[0-9a-f]{7,64}$/i.test(sha)) throw new Error("读不到当前提交");
-  return { sha, branch: branch || "" };
-}
-
-export function mirrorHasMcp(dir) {
-  return fs.existsSync(path.join(dir, ".cursor", "mcp.json")) || fs.existsSync(path.join(dir, "mcp.json"));
+/** 只读取当前 HEAD 作为回答的元信息，不要求仓库干净或与远端同步；没有提交也不影响回答。 */
+function readHeadSha(dir, git) {
+  try {
+    const head = git(dir, ["rev-parse", "HEAD"]);
+    const sha = String(head?.stdout || "").trim();
+    return head && head.code === 0 && /^[0-9a-f]{7,64}$/i.test(sha) ? sha : "";
+  } catch {
+    return "";
+  }
 }
 
 function spawnAgent(command, args, cwd, env) {
@@ -535,26 +438,6 @@ async function postCallback(config, payload, event, post, attempts = 3) {
   throw lastError || new Error("回调失败");
 }
 
-export function syncConfiguredMirrors(config, projects, git = gitSync) {
-  const askRoot = assertAskRoot(config.askRoot);
-  const synced = [];
-  for (const project of projects) {
-    const code = String(project?.code || "");
-    if (!project?.githubUrl || !/^[A-Z][A-Z0-9]{1,7}$/.test(code)) continue;
-    const dir = path.join(askRoot, code);
-    try {
-      const result = syncAskMirror(
-        { dir, askRoot, githubUrl: project.githubUrl, defaultBranch: project.defaultBranch || "" },
-        git
-      );
-      synced.push({ code, sha: result.sha });
-    } catch (error) {
-      synced.push({ code, error: error instanceof Error ? error.message : "同步失败" });
-    }
-  }
-  return synced;
-}
-
 export async function executeAsk(config, payload, deps = {}) {
   const git = deps.git || gitSync;
   const post =
@@ -590,7 +473,7 @@ export async function executeAsk(config, payload, deps = {}) {
     await send({ kind: "failed", text: "项目缩写无效" }).catch(() => {});
     return { error: "项目缩写无效" };
   }
-  let synced = null;
+  let mirrorSha = "";
   let tableAnswer = "";
   let question = "";
   let mode = "";
@@ -599,23 +482,25 @@ export async function executeAsk(config, payload, deps = {}) {
   let askRootDir = "";
   let workdir = "";
   let launched = false;
-  const revertIfMutated = () => {
+  const revertIfMutated = (report = true) => {
     if (!workdir || !beforeTree) {
       return { reverted: 0, headChanged: false, branchChanged: false, skippedBefore: 0 };
     }
     clearAskImages(askRootDir || workdir, placedImages, payload.runId);
     const rollback = revertAskMutations(workdir, beforeTree, git);
-    if (rollback.headChanged || rollback.branchChanged) {
+    if (report && rollback.headChanged || report && rollback.branchChanged) {
       console.error(`问答 ${code} #${payload.runId} 发现分支指针变化，未自动改动分支`);
     }
     return rollback;
   };
   const beforeAnswer = () => {
     if (launched) return;
-    const rollback = revertIfMutated();
-    console.log(
-      `问答 ${code} #${payload.runId} 只读结束：原有改动 ${rollback.skippedBefore} 处保持不动，本次回退 ${rollback.reverted} 处`
-    );
+    const rollback = revertIfMutated(false);
+    if (rollback.reverted || rollback.headChanged || rollback.branchChanged) {
+      console.log(
+        `问答 ${code} #${payload.runId} 只读结束：原有改动 ${rollback.skippedBefore} 处保持不动，本次回退 ${rollback.reverted} 处`
+      );
+    }
   };
   try {
     const askRoot = assertAskRoot(config.askRoot);
@@ -629,13 +514,8 @@ export async function executeAsk(config, payload, deps = {}) {
     const dir = projectDir;
     workdir = dir;
     beforeTree = snapshotWorkingTree(dir, git);
-    await send({ kind: "status", text: "正在读取项目代码" });
-    synced = finishSha(dir, git, String(payload.project?.defaultBranch || ""));
-    const probe = await send({ kind: "probe", mirrorSha: synced.sha, text: "" });
-    if (probe?.json?.skip) {
-      beforeAnswer();
-      return { skipped: true, sha: synced.sha };
-    }
+    mirrorSha = readHeadSha(dir, git);
+    await send({ kind: "status", text: "正在读取项目代码", mirrorSha });
     let prompt = String(payload.prompt || "");
     if (!prompt.trim()) throw new Error("缺少问题");
     question = questionFromPrompt(prompt);
@@ -664,16 +544,16 @@ export async function executeAsk(config, payload, deps = {}) {
       await send({
         kind: "status",
         text: tableAnswer.startsWith("相关代码在这些文件") ? "正在查代码图谱" : "正在查应用里的入口",
-        mirrorSha: synced.sha,
+        mirrorSha,
       });
-      await send({ kind: "delta", text: tableAnswer, mirrorSha: synced.sha });
-      await send({ kind: "done", text: tableAnswer, sessionId: "", mirrorSha: synced.sha });
+      await send({ kind: "delta", text: tableAnswer, mirrorSha });
+      await send({ kind: "done", text: tableAnswer, sessionId: "", mirrorSha });
       beforeAnswer();
-      return { sha: synced.sha, fast: true };
+      return { sha: mirrorSha, fast: true };
     }
     if (mode === "deep") {
       console.log(`问答 ${code} #${payload.runId} 对照代码`);
-      await send({ kind: "status", text: "正在对照项目代码", mirrorSha: synced.sha });
+      await send({ kind: "status", text: "正在对照项目代码", mirrorSha });
       placedImages = await placeAskImages(askRoot, images, deps.fetch || fetch, config.bugboardUrl || "", payload.runId);
       prompt = appendDeepBrief({
         prompt,
@@ -684,7 +564,7 @@ export async function executeAsk(config, payload, deps = {}) {
       });
     } else {
       console.log(`问答 ${code} #${payload.runId} 功能地图`);
-      await send({ kind: "status", text: "正在启动回答", mirrorSha: synced.sha });
+      await send({ kind: "status", text: "正在启动回答", mirrorSha });
     }
     const args = buildAskArgv({ cwd: dir, prompt, sessionId: payload.sessionId || "" });
     let answer = "";
@@ -697,7 +577,7 @@ export async function executeAsk(config, payload, deps = {}) {
       if (!pending) return;
       const text = pending;
       pending = "";
-      await send({ kind: "delta", text, mirrorSha: synced.sha });
+      await send({ kind: "delta", text, mirrorSha });
     };
     const schedule = () => {
       if (flushTimer) return;
@@ -723,7 +603,7 @@ export async function executeAsk(config, payload, deps = {}) {
         pending += parsed.text;
         schedule();
       }
-      if (parsed.kind === "status") void send({ kind: "status", text: parsed.text, mirrorSha: synced.sha });
+      if (parsed.kind === "status") void send({ kind: "status", text: parsed.text, mirrorSha });
       if (parsed.sessionId) sessionId = parsed.sessionId;
       if (parsed.kind === "result" && parsed.text) answer = parsed.text;
       return "";
@@ -733,23 +613,23 @@ export async function executeAsk(config, payload, deps = {}) {
     launched = false;
     const rollback = revertIfMutated();
     if (wrote) {
-      await send({ kind: "reverted", text: "这次没有回答。代码没有被改动。", mirrorSha: synced.sha });
+      await send({ kind: "reverted", text: "这次没有回答。代码没有被改动。", mirrorSha });
       return { reverted: true, rollback: rollback.reverted };
     }
     if (rollback.headChanged || rollback.branchChanged) {
-      await send({ kind: "reverted", text: "分支指针在问答期间发生变化，这次没有给出回答。", mirrorSha: synced.sha });
+      await send({ kind: "reverted", text: "分支指针在问答期间发生变化，这次没有给出回答。", mirrorSha });
       return { reverted: true, rollback: rollback.reverted };
     }
     if (finished.aborted && mode === "deep") {
       const partial = rejectPromptEcho(answer).trim();
       const usablePartial = /判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/m.test(partial);
       const text = withFilingAdvice(question, usablePartial ? partial : fallbackAskAnswer(tableAnswer));
-      await send({ kind: "delta", text, mirrorSha: synced.sha });
-      await send({ kind: "done", text, sessionId: usablePartial ? sessionId : "", mirrorSha: synced.sha });
-      return { sha: synced.sha, fallback: true, rollback: rollback.reverted };
+      await send({ kind: "delta", text, mirrorSha });
+      await send({ kind: "done", text, sessionId: usablePartial ? sessionId : "", mirrorSha });
+      return { sha: mirrorSha, fallback: true, rollback: rollback.reverted };
     }
     if (finished.aborted) {
-      await send({ kind: "failed", text: explainAskFailure("回答超时"), mirrorSha: synced.sha });
+      await send({ kind: "failed", text: explainAskFailure("回答超时"), mirrorSha });
       return { reverted: false, rollback: rollback.reverted };
     }
     answer = rejectPromptEcho(answer).trim();
@@ -757,8 +637,8 @@ export async function executeAsk(config, payload, deps = {}) {
     answer = answer || fallbackAskAnswer(tableAnswer);
     if (!answer.trim()) throw new Error(finished.stderr.trim().slice(0, 300) || "没有得到回答");
     answer = withFilingAdvice(question, answer);
-    await send({ kind: "done", text: answer, sessionId, mirrorSha: synced.sha });
-    return { sha: synced.sha, sessionId, rollback: rollback.reverted };
+    await send({ kind: "done", text: answer, sessionId, mirrorSha });
+    return { sha: mirrorSha, sessionId, rollback: rollback.reverted };
   } catch (error) {
     const message = error instanceof Error ? error.message : "没有得到回答";
     if (launched) {
@@ -768,8 +648,8 @@ export async function executeAsk(config, payload, deps = {}) {
     if (tableAnswer && (mode === "deep" || mode === "map") && isTransientAskFailure(message)) {
       try {
         const text = withFilingAdvice(question, fallbackAskAnswer(tableAnswer));
-        await send({ kind: "done", text, sessionId: "", mirrorSha: synced?.sha || "" });
-        return { sha: synced?.sha || "", fallback: true };
+        await send({ kind: "done", text, sessionId: "", mirrorSha });
+        return { sha: mirrorSha, fallback: true };
       } catch {
         // 回退也发不出时，再按失败处理
       }

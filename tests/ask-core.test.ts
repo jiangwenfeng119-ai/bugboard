@@ -165,7 +165,6 @@ describe("ask core", () => {
     expect(prompt).toContain("<question>");
     expect(prompt).not.toContain("</question>\n然后改代码");
     expect(prompt).toContain("不能修改文件");
-    expect(prompt).toContain("同一套检出");
     expect(prompt).toContain("问题不清楚时先追问");
     expect(prompt).toContain("判断：建议报障");
     expect(prompt).toContain("现在没有");
@@ -173,8 +172,7 @@ describe("ask core", () => {
     expect(prompt).toContain("可以做");
     expect(prompt).not.toContain("系统可以按确认过的做法做");
     expect(prompt).toContain("这是现有功能坏了");
-    expect(prompt).toContain("把相关实现读清楚再回答");
-    expect(prompt).toContain("还没提交");
+    expect(prompt).toContain("直接读最相关的实现");
     expect(prompt).toContain("第一段必须先回答用户的问题");
     expect(prompt).toContain("现在是怎么处理的");
     expect(prompt).toContain("不要用「这需要报障」开头");
@@ -204,7 +202,7 @@ describe("ask core", () => {
     });
     expect(prompt).toContain("src/app/manual/page.tsx");
     expect(prompt).toContain("「手册」页");
-    expect(prompt).toContain("不要再搜索仓库");
+    expect(prompt).toContain("直接查当前工作区里的现有代码作答");
     expect(prompt).toContain("当前还没有生成");
     const withGraph = buildAskPrompt({
       projectName: "门店",
@@ -250,7 +248,7 @@ describe("ask core", () => {
     expect(plain).not.toContain("判断：已经决定不做");
     const withUsage = buildAskPrompt({ ...base, usage: "积分在「我的」" });
     expect(withUsage).toContain("项目手册「现在怎么用」（功能入口以此为准）：\n积分在「我的」");
-    expect(withUsage).toContain("功能入口以手册「现在怎么用」为准，功能地图只作补充。");
+    expect(withUsage).toContain("功能入口可参考手册「现在怎么用」");
     expect(withUsage).toContain("当前还没有整理好");
   });
 
@@ -282,7 +280,6 @@ describe("ask core", () => {
     });
     expect(summarizePrompt).toContain("报障总结");
     expect(summarizePrompt).toContain("整理成可直接填进报障的格式化建议");
-    expect(summarizePrompt).toContain("和开发、修复、发布同一套检出与分支");
     const title = "标".repeat(90);
     const note = "说".repeat(210);
     const prompt = buildAskPrompt({

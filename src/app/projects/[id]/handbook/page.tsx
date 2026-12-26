@@ -163,7 +163,7 @@ export default async function HandbookPage({
               branch={profile.default_branch}
             />
           ) : (
-            <p className="bb-muted">还没有。更新之后，这里按当前默认分支列出模块和入口。</p>
+            <p className="bb-muted">还没有。更新之后，这里按当前工作区里的代码列出模块和入口。</p>
           )}
         </section>
 
