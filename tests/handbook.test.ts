@@ -82,8 +82,8 @@ describe("project handbook", () => {
     const bareBook = handbook.getHandbook(project.id);
     const bare = bareBook.decisions[0];
     expect(bare?.conclusion).toBe("accept");
-    expect(bareBook.boundaries).toContain("可以做");
-    expect(bareBook.boundaries).toContain(accepted.public_id);
+    expect(bareBook.boundaries).toBe("");
+    expect(bare?.public_id).toBe(accepted.public_id);
     expect(bare?.note).toBe("");
     expect(bare?.actor_label).toBe("owner");
     const bareEvent = services.getBugEvents(admin, accepted.id).at(-1);

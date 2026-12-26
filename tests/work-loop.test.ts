@@ -90,19 +90,29 @@ describe("work loop", () => {
     expect(services.listInbox(qa).total).toBe(1);
   });
 
-  it("writes a confirmed fix into 现在怎么用 and keeps the human text", async () => {
+  it("keeps confirmed fixes out of 现在怎么用 and lists them dynamically", async () => {
     const { services, admin, qa, project } = await setup();
     const handbook = await import("../src/lib/handbook");
+    const { listConfirmedPractices } = await import("../src/lib/confirmed-practices");
     handbook.updateHandbook(admin, project.id, { usage: "登录后先看项目列表。" });
     const bug = readyBug(services, admin, qa, project.id, "点保存没有反应");
     services.transitionBug(admin, bug.id, "release_fixes", "已随发布进入待确认");
     services.transitionBug(qa, bug.id, "confirm_fix", "重测通过");
     const usage = handbook.getHandbook(project.id).usage;
-    expect(usage.startsWith("登录后先看项目列表。")).toBe(true);
-    expect(usage).toContain("## 已确认的做法");
-    expect(usage).toContain(bug.public_id);
-    expect(usage).toContain("点保存之后列表里能看到这条");
+    expect(usage).toBe("登录后先看项目列表。");
+    expect(usage).not.toContain("## 已确认的做法");
+    expect(usage).not.toContain(bug.public_id);
     expect(handbook.getHandbook(project.id).boundaries).toBe("");
+    const practices = listConfirmedPractices(project.id);
+    expect(practices).toHaveLength(1);
+    expect(practices[0]).toMatchObject({
+      bug_id: bug.id,
+      public_id: bug.public_id,
+      title: "点保存没有反应",
+      behavior: "点保存之后列表里能看到这条",
+    });
+    expect(practices[0].line).toContain(bug.public_id);
+    expect(practices[0].line).toContain("点保存之后列表里能看到这条");
   });
 
   it("writes a successful release into 验收与上线 and skips a failed one", async () => {

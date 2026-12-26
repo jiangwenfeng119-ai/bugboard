@@ -15,8 +15,8 @@ import {
   shouldWakeOnSupplement,
   type DispatchReason,
 } from "./dispatch";
-import { appendProjectMemory, recordProductDecision } from "./handbook";
-import { confirmedMemoryLine, markdownSection } from "./handbook-memory";
+import { recordProductDecision } from "./handbook";
+import { markdownSection } from "./handbook-memory";
 import { BUG_BODY_MAX, BUG_TITLE_MAX } from "./limits";
 import { recentShanghaiDateKeys, shanghaiDaySql, shanghaiDayStartIso, shanghaiYymmdd } from "./time";
 import {
@@ -1213,27 +1213,6 @@ export function transitionBug(
     );
     for (const file of written) {
       insertFile.run(eventId, file.filename, file.mime, file.size, file.rel, t);
-    }
-    if (action === "confirm_fix") {
-      const prior = getDb()
-        .prepare(
-          `SELECT note FROM bug_status_events
-           WHERE bug_id = ? AND to_status = 'ready_to_release'
-             AND IFNULL(kind, 'transition') = 'transition'
-           ORDER BY id DESC LIMIT 1`
-        )
-        .get(bugId) as { note: string } | undefined;
-      appendProjectMemory(bug.project_id, "usage", [
-        {
-          key: bug.public_id,
-          line: confirmedMemoryLine({
-            at: t,
-            publicId: bug.public_id,
-            title: bug.title,
-            note: prior?.note || "",
-          }),
-        },
-      ]);
     }
     if (action === "accept_product" || action === "decline_product") {
       const actorName = identity.kind === "user" ? identity.username : identity.name;

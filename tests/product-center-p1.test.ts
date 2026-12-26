@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { Identity } from "../src/lib/types";
 
 const tmpRoot = path.join(os.tmpdir(), `bugboard-product-p1-${process.pid}`);
 
@@ -267,3 +268,108 @@ describe("stripHandbookSection", () => {
     ).toEqual({ body: "正文", section: "- 只有自动" });
   });
 });
+
+describe("confirmed practices", () => {
+  it("lists only confirmed bugs by confirmation time with latest fix behavior", async () => {
+    const { services, admin, qa, project } = await setupProject();
+    const { listConfirmedPractices } = await import("../src/lib/confirmed-practices");
+
+    const acked = services.createBug(qa, { projectId: project.id, title: "认可不属实" });
+    services.transitionBug(admin, acked.id, "mark_invalid", "不属实");
+    services.transitionBug(qa, acked.id, "accept_invalid");
+
+    const invalid = services.createBug(qa, { projectId: project.id, title: "不属实单" });
+    services.transitionBug(admin, invalid.id, "mark_invalid", "不属实");
+
+    const first = services.createBug(qa, { projectId: project.id, title: "先确认的单" });
+    services.transitionBug(admin, first.id, "start_fix");
+    services.transitionBug(admin, first.id, "submit_fix", fixNote("旧表现"));
+    services.transitionBug(admin, first.id, "release_fixes", "已随发布进入待确认");
+    services.transitionBug(qa, first.id, "confirm_fix", "通过");
+
+    const redo = services.createBug(qa, { projectId: project.id, title: "打回再确认" });
+    services.transitionBug(admin, redo.id, "start_fix");
+    services.transitionBug(admin, redo.id, "submit_fix", fixNote("第一次表现"));
+    services.transitionBug(admin, redo.id, "release_fixes", "已随发布进入待确认");
+    services.transitionBug(qa, redo.id, "reject_fix", "还不对");
+    services.transitionBug(admin, redo.id, "start_fix");
+    services.transitionBug(admin, redo.id, "submit_fix", fixNote("第二次表现"));
+    services.transitionBug(admin, redo.id, "release_fixes", "已随发布进入待确认");
+    services.transitionBug(qa, redo.id, "confirm_fix", "这次通过");
+
+    const noBehavior = services.createBug(qa, { projectId: project.id, title: "没有表现说明" });
+    services.transitionBug(admin, noBehavior.id, "start_fix");
+    services.transitionBug(admin, noBehavior.id, "submit_fix", "## 改了什么\n只改了代码");
+    services.transitionBug(admin, noBehavior.id, "release_fixes", "已随发布进入待确认");
+    services.transitionBug(qa, noBehavior.id, "confirm_fix", "通过");
+
+    const list = listConfirmedPractices(project.id);
+    expect(list.map((row) => row.public_id)).not.toContain(acked.public_id);
+    expect(list.map((row) => row.public_id)).not.toContain(invalid.public_id);
+    const redoRows = list.filter((row) => row.public_id === redo.public_id);
+    expect(redoRows).toHaveLength(1);
+    expect(redoRows[0].behavior).toBe("第二次表现");
+    expect(list.find((row) => row.public_id === first.public_id)?.behavior).toBe("旧表现");
+    expect(list.find((row) => row.public_id === noBehavior.public_id)?.behavior).toBe("");
+    expect(list.find((row) => row.public_id === noBehavior.public_id)?.line).not.toContain("：");
+
+    services.deleteBug(admin, redo.id);
+    expect(listConfirmedPractices(project.id).map((row) => row.public_id)).not.toContain(
+      redo.public_id
+    );
+  });
+
+  it("keeps boundaries unchanged on product decisions but records the decision", async () => {
+    const { services, admin, qa, project } = await setupProject();
+    const handbook = await import("../src/lib/handbook");
+    handbook.updateHandbook(admin, project.id, { boundaries: "不要改账单。" });
+    const bug = services.createBug(qa, { projectId: project.id, title: "新能力" });
+    services.transitionBug(admin, bug.id, "request_product", "现在没有");
+    services.transitionBug(admin, bug.id, "accept_product", "做这个");
+    expect(handbook.getHandbook(project.id).boundaries).toBe("不要改账单。");
+    expect(handbook.getHandbook(project.id).decisions[0]?.conclusion).toBe("accept");
+    expect(handbook.getHandbook(project.id).decisions[0]?.public_id).toBe(bug.public_id);
+  });
+});
+
+function fixNote(behavior: string) {
+  return [
+    "## 原来的问题",
+    "点保存没有反应",
+    "",
+    "## 为什么会这样",
+    "点下去没有提交",
+    "",
+    "## 改了什么",
+    "点下去会提交",
+    "",
+    "## 现在的表现",
+    behavior,
+  ].join("\n");
+}
+
+async function setupProject() {
+  const services = await import("../src/lib/services");
+  const owner = await services.setupAdmin("owner", "secret1");
+  const admin: Identity = {
+    kind: "user",
+    userId: owner.id,
+    role: "superadmin",
+    username: owner.username,
+  };
+  const user = await services.createUser(admin, {
+    username: "qa",
+    password: "secret1",
+    role: "user",
+  });
+  const project = services.createProject(admin, { name: "做法项目", code: "CFP" });
+  services.addMember(admin, project.id, user.id);
+  services.addMember(admin, project.id, owner.id, "admin");
+  const qa: Identity = {
+    kind: "user",
+    userId: user.id,
+    role: "user",
+    username: user.username,
+  };
+  return { services, admin, qa, project };
+}
