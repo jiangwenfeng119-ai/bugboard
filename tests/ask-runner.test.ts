@@ -852,4 +852,155 @@ describe("ask runner", () => {
     releaseMap();
     await map;
   });
+
+  it("switches to the next agent when the first one exhausts its quota", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    const events: { kind?: string; text?: string }[] = [];
+    const launched: string[][] = [];
+    const makeChild = (fn: (child: EventEmitter) => void) => {
+      const child = new EventEmitter() as EventEmitter & {
+        stdout: EventEmitter;
+        stderr: EventEmitter;
+        kill: (signal?: string) => void;
+      };
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => child.emit("close", 0);
+      setImmediate(() => fn(child));
+      return child;
+    };
+    const git = (_cwd: string, args: string[]) => {
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return gitOk("abc1234\n");
+      return gitOk();
+    };
+    const result = await executeAsk(
+      {
+        ...askConfig(root),
+        bugboardUrl: "http://127.0.0.1:3080",
+        secrets: ["whsec_test"],
+        callbackSecret: "whsec_test",
+      },
+      {
+        runId: 61,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n按钮没反应\n</question>",
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+        agents: [
+          { kind: "cursor", command: "" },
+          { kind: "zcode", command: "" },
+        ],
+      },
+      {
+        git,
+        post: async (_url: string, body: string) => {
+          events.push(JSON.parse(body));
+          return { status: 200, json: { skip: false } };
+        },
+        spawnAgent: (command: string, argv: string[]) => {
+          launched.push([command, ...argv]);
+          if (command === "agent") {
+            return makeChild((child) => {
+              child.stderr.emit("data", "ActionRequiredError: Monthly additional usage limit reached\n");
+              child.emit("close", 75);
+            });
+          }
+          return makeChild((child) => {
+            child.stdout.emit(
+              "data",
+              `${JSON.stringify({ type: "model.streaming", payload: { kind: "text_delta", delta: "按钮绑定缺少处理。" } })}\n`
+            );
+            child.stdout.emit(
+              "data",
+              `${JSON.stringify({ type: "turn.completed", payload: { resultType: "success" } })}\n`
+            );
+            child.emit("close", 0);
+          });
+        },
+      }
+    );
+    expect(result).toMatchObject({ sha: "abc1234" });
+    expect(launched).toHaveLength(2);
+    expect(launched[0][0]).toBe("agent");
+    expect(launched[1][0]).toBe("zcode");
+    expect(launched[1]).toContain("--mode");
+    expect(launched[1][launched[1].indexOf("--mode") + 1]).toBe("guarded");
+    expect(launched[1]).toContain("Write,Edit,Bash");
+    expect(events.some((event) => event.kind === "status" && event.text === "当前 Agent (本机 Cursor) 额度不足，正在自动切换到下一个 Agent...")).toBe(true);
+    const done = events.find((event) => event.kind === "done");
+    expect(done?.text).toContain("按钮绑定缺少处理。");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("passes the project directory to hermes through TERMINAL_CWD", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const dir = gitRepo(root);
+    const events: { kind?: string; text?: string }[] = [];
+    let hermesCwd = "";
+    let hermesEnv: Record<string, string> = {};
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    const git = (_cwd: string, args: string[]) => {
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return gitOk("abc1234\n");
+      return gitOk();
+    };
+    const result = await executeAsk(
+      {
+        ...askConfig(root),
+        bugboardUrl: "http://127.0.0.1:3080",
+        secrets: ["whsec_test"],
+        callbackSecret: "whsec_test",
+      },
+      {
+        runId: 62,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n按钮没反应\n</question>",
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+        agents: [{ kind: "hermes", command: "" }],
+      },
+      {
+        git,
+        post: async (_url: string, body: string) => {
+          events.push(JSON.parse(body));
+          return { status: 200, json: { skip: false } };
+        },
+        spawnAgent: (command: string, argv: string[], cwd: string, env: Record<string, string>) => {
+          if (command === "agent") {
+            setImmediate(() => child.emit("close", 75));
+            return child;
+          }
+          if (command === "zcode") {
+            setImmediate(() => child.emit("close", 75));
+            return child;
+          }
+          if (command === "dsh") {
+            setImmediate(() => child.emit("close", 75));
+            return child;
+          }
+          hermesCwd = cwd;
+          hermesEnv = env;
+          setImmediate(() => {
+            child.stdout.emit(
+              "data",
+              `${JSON.stringify({ type: "final", payload: { text: "Hermes 回答。\n判断：建议报障" } })}\n`
+            );
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(result).toMatchObject({ sha: "abc1234" });
+    expect(hermesCwd).toBe(fs.realpathSync(dir));
+    expect(hermesEnv.TERMINAL_CWD).toBe(fs.realpathSync(dir));
+    const done = events.find((event) => event.kind === "done");
+    expect(done?.text).toContain("Hermes 回答。");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 });

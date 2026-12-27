@@ -4,12 +4,14 @@ import {
   asksCapability,
   clearEntryAnswer,
   asksMenuEntry,
+  askAgentCandidates,
   askEnv,
   askSearchTerms,
   buildAskArgv,
   chooseAskPath,
   explainAskFailure,
   fallbackAskAnswer,
+  isQuotaFailure,
   isTransientAskFailure,
   callbackAllowed,
   draftAskAnswer,
@@ -32,7 +34,7 @@ describe("ask protocol", () => {
     const args = buildAskArgv({
       cwd: "/mirrors/EMH",
       prompt: "只回答",
-      sessionId: "sess_1",
+      sessionId: "c1a2b3c4-d5e6-47a8-9b0c-1d2e3f4a5b6c",
     });
     expect(args).toContain("--mode");
     expect(args[args.indexOf("--mode") + 1]).toBe("ask");
@@ -41,8 +43,94 @@ describe("ask protocol", () => {
     expect(args).not.toContain("--force");
     expect(args).not.toContain("--yolo");
     expect(args).not.toContain("--approve-mcps");
-    expect(args[args.indexOf("--resume") + 1]).toBe("sess_1");
+    expect(args[args.indexOf("--resume") + 1]).toBe("c1a2b3c4-d5e6-47a8-9b0c-1d2e3f4a5b6c");
     expect(args.at(-1)).toBe("只回答");
+    const nonUuid = buildAskArgv({ cwd: "/mirrors/EMH", prompt: "只回答", sessionId: "sess_1" });
+    expect(nonUuid).not.toContain("--resume");
+  });
+
+  it("builds ask argv for zcode, dsh and hermes without write access", () => {
+    const zcode = buildAskArgv({
+      agent: "zcode",
+      cwd: "/mirrors/EMH",
+      prompt: "只回答",
+      sessionId: "sess_abc",
+    });
+    expect(zcode.slice(0, 3)).toEqual(["zcode", "-p", "只回答"]);
+    expect(zcode[zcode.indexOf("--mode") + 1]).toBe("guarded");
+    expect(zcode[zcode.indexOf("--cwd") + 1]).toBe("/mirrors/EMH");
+    expect(zcode[zcode.indexOf("--disallowed-tools") + 1]).toBe("Write,Edit,Bash");
+    expect(zcode[zcode.indexOf("--resume") + 1]).toBe("sess_abc");
+
+    const dsh = buildAskArgv({
+      agent: "dsh",
+      cwd: "/mirrors/EMH",
+      prompt: "只回答",
+      sessionId: "session-1",
+    });
+    expect(dsh.slice(0, 2)).toEqual(["dsh", "--profile"]);
+    expect(dsh[dsh.indexOf("--permission-mode") + 1]).toBe("read-only");
+    expect(dsh[dsh.indexOf("--session-id") + 1]).toBe("session-1");
+    expect(dsh.at(-1)).toBe("只回答");
+
+    const hermes = buildAskArgv({
+      agent: "hermes",
+      cwd: "/mirrors/EMH",
+      prompt: "只回答",
+      sessionId: "local-1",
+    });
+    expect(hermes.slice(0, 3)).toEqual(["hermes", "chat", "-q"]);
+    expect(hermes[hermes.indexOf("--in") + 1]).toBe("/mirrors/EMH");
+    expect(hermes[hermes.indexOf("--resume") + 1]).toBe("local-1");
+    expect(hermes).not.toContain("--yolo");
+  });
+
+  it("detects quota failures and keeps the cursor, zcode, dsh, hermes priority", () => {
+    expect(isQuotaFailure("", "ActionRequiredError: Monthly additional usage limit reached")).toBe(true);
+    expect(isQuotaFailure("", "429 Too Many Requests", 1)).toBe(true);
+    expect(isQuotaFailure("", "", 75)).toBe(true);
+    expect(isQuotaFailure("正常的回答", "", 0)).toBe(false);
+    expect(askAgentCandidates(undefined).map((item) => item.kind)).toEqual([
+      "cursor",
+      "zcode",
+      "dsh",
+      "hermes",
+    ]);
+    expect(askAgentCandidates([{ kind: "cursor" }, { kind: "zcode" }]).map((item) => item.kind)).toEqual([
+      "cursor",
+      "zcode",
+      "dsh",
+      "hermes",
+    ]);
+    expect(
+      askAgentCandidates([{ kind: "zcode" }, { kind: "cursor" }, { kind: "command" }]).map((item) => item.kind)
+    ).toEqual(["zcode", "cursor", "dsh", "hermes"]);
+  });
+
+  it("parses zcode, dsh and hermes stream events", () => {
+    expect(
+      parseAskStreamLine(
+        '{"type":"model.streaming","payload":{"kind":"text_delta","delta":"先看入口"}}'
+      )
+    ).toMatchObject({ kind: "text", text: "先看入口" });
+    expect(
+      parseAskStreamLine(
+        '{"type":"model.streaming","payload":{"kind":"tool_call","toolName":"write_file","input":{"path":"a.ts"}}}'
+      ).kind
+    ).toBe("write");
+    expect(
+      parseAskStreamLine(
+        '{"type":"turn.completed","payload":{"resultType":"error","errorMessage":"quota exceeded"}}'
+      )
+    ).toMatchObject({ kind: "error", text: "quota exceeded" });
+    expect(
+      parseAskStreamLine('{"type":"final","payload":{"text":"入口在 /wallet"}}')
+    ).toMatchObject({ kind: "result", text: "入口在 /wallet" });
+    expect(
+      parseAskStreamLine(
+        '{"type":"status","payload":{"phase":"turn_end","reason":{"kind":"error","error":{"message":"usage limit reached"}}}}'
+      )
+    ).toMatchObject({ kind: "error", text: "usage limit reached" });
   });
 
   it("turns fetch failures into a short retry hint and keeps agent PATH usable", () => {

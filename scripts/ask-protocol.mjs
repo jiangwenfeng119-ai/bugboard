@@ -2,15 +2,62 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const WRITE_NAME = /write|delete|strreplace|applypatch|editnotebook|search_replace|edit_file/i;
+const WRITE_NAME = /write|delete|strreplace|apply[_-]?patch|editnotebook|search_replace|edit_file|^edit$|^patch$/i;
 const MUTATING_SHELL =
   /(^|&&|\|\||[;&|])\s*(rm|mv|tee|chmod|chown|dd|truncate|mkdir|rmdir|touch|cp|install|ln|unlink)\b|(?:^|[^&0-9])>>?\s*\S|git\s+(commit|push|reset|checkout|clean|add|merge|rebase|switch)|sed\s+-[^\n]*\bi\b/i;
+
+export const STANDARD_AGENT_ORDER = ["cursor", "zcode", "dsh", "hermes"];
+
+export const AGENT_LABELS = {
+  cursor: "本机 Cursor",
+  zcode: "ZCode",
+  dsh: "DSH",
+  hermes: "Hermes Agent",
+  command: "自定义命令",
+};
+
+/** 模型额度、限流、余额不足的常见报错（Cursor、ZCode、DSH、Hermes）。 */
+export const QUOTA_PATTERN =
+  /(rate[- ]?limit|\b429\b|quota|usage[- ]?limit|insufficient[- ]*(?:quota|balance|credits?|funds)|credits?[- ]*(?:exhausted|depleted|insufficient)|balance[- ]*(?:exhausted|depleted|insufficient)|ACCOUNT_QUOTA|exceed(?:ed|s)?.*(?:quota|limit)|Monthly additional usage limit reached|ActionRequiredError|out of funds|payment required|额度|余额不足|配额|用量上限|超出限额|已用尽|欠费|限流)/i;
+
+export function isQuotaFailure(text, stderr = "", code = 0) {
+  if (Number(code) === 75) return true;
+  const message = String(text || "");
+  const detail = String(stderr || "");
+  return QUOTA_PATTERN.test(message) || QUOTA_PATTERN.test(detail);
+}
 
 export function usableAskSession(value) {
   if (typeof value !== "string") return "";
   const id = value.trim();
   if (!/^[\w.][\w.-]{0,199}$/.test(id)) return "";
   return id;
+}
+
+/** 不同 Agent 的会话 ID 格式不通用，只有格式对得上才带恢复参数。 */
+export function agentCanResume(agentKind, sessionId) {
+  const id = String(sessionId || "").trim();
+  if (!id) return false;
+  if (agentKind === "cursor") return /^[0-9a-fA-F-]{36}$/.test(id);
+  if (agentKind === "zcode") return /^sess_/.test(id);
+  if (agentKind === "dsh") return /^session-/.test(id);
+  if (agentKind === "hermes") return /^local-/.test(id) || /^\d{8}_\d{6}/.test(id);
+  return true;
+}
+
+/** 问答候选 Agent：先按项目保存的顺序，缺的按 Cursor、ZCode、DSH、Hermes 补齐。 */
+export function askAgentCandidates(agents) {
+  const list = Array.isArray(agents) ? agents : [];
+  const picked = [];
+  for (const item of list) {
+    const kind = String(item?.kind || "");
+    if (!STANDARD_AGENT_ORDER.includes(kind) || picked.some((entry) => entry.kind === kind)) continue;
+    picked.push({ kind, command: "", name: AGENT_LABELS[kind] });
+  }
+  for (const kind of STANDARD_AGENT_ORDER) {
+    if (!picked.some((entry) => entry.kind === kind)) picked.push({ kind, command: "", name: AGENT_LABELS[kind] });
+  }
+  return picked;
 }
 
 const ASK_CUT = /在哪里|在哪|是什么|怎么|如何|有没有|是否|请问|能不能|可以吗|为什么|什么原因/;
@@ -1234,7 +1281,57 @@ export function draftAskAnswer(input) {
   return withFilingAdvice(input?.question, draftAskAnswerRaw(input));
 }
 
-export function buildAskArgv({ cwd, prompt, sessionId }) {
+export function buildAskArgv({ agent = "cursor", cwd, prompt, sessionId }) {
+  const kind = STANDARD_AGENT_ORDER.includes(agent) ? agent : "cursor";
+  const usable = usableAskSession(sessionId);
+  const session = agentCanResume(kind, usable) ? usable : "";
+  if (kind === "zcode") {
+    return [
+      "zcode",
+      "-p",
+      prompt,
+      "--mode",
+      "guarded",
+      "--output-format",
+      "stream-json",
+      "--no-color",
+      "--cwd",
+      cwd,
+      "--disallowed-tools",
+      "Write,Edit,Bash",
+      ...(session ? ["--resume", session] : []),
+    ];
+  }
+  if (kind === "dsh") {
+    return [
+      "dsh",
+      "--profile",
+      "headless",
+      "--json",
+      "--permission-mode",
+      "read-only",
+      "--approval-policy",
+      "never",
+      ...(session ? ["--session-id", session] : []),
+      prompt,
+    ];
+  }
+  if (kind === "hermes") {
+    return [
+      "hermes",
+      "chat",
+      "-q",
+      prompt,
+      "--oneshot",
+      "--format",
+      "stream-json",
+      "--in",
+      cwd,
+      "-t",
+      "web,file",
+      ...(session ? ["--resume", session] : []),
+    ];
+  }
   const args = [
     "agent",
     "-p",
@@ -1249,7 +1346,6 @@ export function buildAskArgv({ cwd, prompt, sessionId }) {
     "--workspace",
     cwd,
   ];
-  const session = usableAskSession(sessionId);
   if (session) args.splice(2, 0, "--resume", session);
   args.push(prompt);
   return args.filter((part) => part !== "--force" && part !== "--yolo" && part !== "-f" && part !== "--approve-mcps");
@@ -1297,7 +1393,19 @@ function stringValue(value) {
   return typeof value === "string" ? value : "";
 }
 
+function payloadOf(data) {
+  return data.payload && typeof data.payload === "object" ? data.payload : {};
+}
+
 function findTool(data) {
+  const payload = payloadOf(data);
+  if (data.type === "model.streaming" && payload.kind === "tool_call") {
+    return {
+      name: stringValue(payload.toolName),
+      path: stringValue(payload.input?.path || payload.input?.file_path || payload.input?.target_file),
+      command: stringValue(payload.input?.command),
+    };
+  }
   const call = data.tool_call || data.toolCall;
   if (call && typeof call === "object") {
     if (typeof call.name === "string") {
@@ -1319,7 +1427,7 @@ function findTool(data) {
   }
   if (data.type === "tool_use" || data.type === "tool_call") {
     return {
-      name: stringValue(data.name),
+      name: stringValue(data.name || data.tool),
       path: stringValue(data.input?.path || data.input?.file_path),
       command: stringValue(data.input?.command),
     };
@@ -1328,6 +1436,11 @@ function findTool(data) {
 }
 
 function extractText(data) {
+  if (data.type === "model.streaming") {
+    const payload = payloadOf(data);
+    if (payload.kind === "text_delta" && typeof payload.delta === "string") return payload.delta;
+    return "";
+  }
   if (typeof data.text === "string" && (data.type === "text" || data.type === "delta" || data.type === "assistant")) {
     return data.text;
   }
@@ -1350,6 +1463,35 @@ function statusPath(filePath) {
   return `正在查看 ${relative}`.slice(0, 240);
 }
 
+function errorText(data) {
+  const payload = payloadOf(data);
+  if (data.type === "status" && payload.phase === "turn_end" && payload.reason?.kind === "error") {
+    return errorFromObject(payload.reason.error);
+  }
+  if (data.type === "final" && payload.reason?.kind === "error") {
+    return errorFromObject(payload.reason.error);
+  }
+  if (data.type === "turn.error" || data.type === "turn.failed" || data.type === "error") {
+    return errorFromObject(payload.error || data.error) || stringValue(data.message) || "Agent 执行失败";
+  }
+  if (data.type === "model.request.failed" || payload.kind === "model_request_failed") {
+    return errorFromObject(payload.error) || stringValue(payload.message) || "模型请求失败";
+  }
+  return "";
+}
+
+function errorFromObject(error) {
+  if (!error) return "";
+  if (typeof error === "string") return error;
+  if (typeof error === "object") {
+    const message = stringValue(error.message) || stringValue(error.underlyingErrorMessage) || stringValue(error.error);
+    const code = stringValue(error.code) || stringValue(error.type);
+    const status = error.status ? `HTTP ${error.status}` : "";
+    return [code, status, message].filter(Boolean).join("：").slice(0, 1200);
+  }
+  return "";
+}
+
 export function parseAskStreamLine(line) {
   const raw = String(line || "").trim();
   if (!raw.startsWith("{")) return { kind: "ignore" };
@@ -1360,17 +1502,51 @@ export function parseAskStreamLine(line) {
     return { kind: "ignore" };
   }
   if (!data || typeof data !== "object") return { kind: "ignore" };
-  const sessionId = usableAskSession(data.session_id || data.sessionId || "");
+  const payload = payloadOf(data);
+  const sessionId = usableAskSession(
+    data.session_id || data.sessionId || payload.sessionId || data.session_id || ""
+  );
+  const failure = errorText(data);
+  if (failure) return { kind: "error", text: failure, sessionId };
   const tool = findTool(data);
   if (tool) {
-    const shell = /shell|bash|command/i.test(tool.name);
+    const shell = /shell|bash|command|terminal|exec/i.test(tool.name);
     if ((WRITE_NAME.test(tool.name) && !/read/i.test(tool.name)) || (shell && MUTATING_SHELL.test(tool.command))) {
       return { kind: "write", name: tool.name, command: tool.command };
     }
     return { kind: "status", text: statusPath(tool.path) };
   }
-  if (data.type === "result" || data.type === "done") {
-    return { kind: "result", text: typeof data.result === "string" ? data.result : "", sessionId };
+  if (data.type === "turn.completed") {
+    if (payload.resultType && payload.resultType !== "success") {
+      return {
+        kind: "error",
+        text: stringValue(payload.errorMessage) || `Agent 未完成：${payload.resultType}`,
+        sessionId,
+      };
+    }
+    return sessionId ? { kind: "session", sessionId } : { kind: "ignore" };
+  }
+  if (data.type === "result" || data.type === "done" || data.type === "final") {
+    const resultText =
+      typeof data.result === "string"
+        ? data.result
+        : typeof data.response === "string"
+          ? data.response
+          : typeof data.text === "string"
+            ? data.text
+            : typeof payload.text === "string"
+              ? payload.text
+              : typeof payload.response === "string"
+                ? payload.response
+                : "";
+    const exitCode = Number(data.exit_code ?? payload.exit_code ?? 0);
+    if ((data.is_error || (Number.isFinite(exitCode) && exitCode !== 0)) && !resultText) {
+      return { kind: "error", text: "Agent 执行失败", sessionId };
+    }
+    if (Number.isFinite(exitCode) && exitCode !== 0) {
+      return { kind: "result", text: resultText, sessionId, exitCode };
+    }
+    return { kind: "result", text: resultText, sessionId };
   }
   const text = extractText(data);
   if (text) return { kind: "text", text, sessionId };

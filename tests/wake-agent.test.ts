@@ -14,6 +14,9 @@ import {
   planAgentLaunches,
   readSession,
   resolveAgents,
+  startAgent,
+  wakeAgentCandidates,
+  withStandardAgents,
   sessionKey,
   sessionKeyFor,
   signatureOk,
@@ -154,6 +157,237 @@ describe("wake agent launch", () => {
     expect(launches[2]).toEqual({ command: "my-agent", args: [vars.prompt] });
     expect(() => assertAgentCommand("bash")).toThrow(/不能用这个命令/);
     expect(() => assertAgentCommand("../agent")).toThrow(/命令无效/);
+  });
+
+  it("pads old project lists with dsh and hermes in cursor, zcode, dsh, hermes order", () => {
+    expect(withStandardAgents([{ kind: "cursor", command: "" }, { kind: "zcode", command: "" }])).toEqual([
+      { kind: "cursor", command: "" },
+      { kind: "zcode", command: "" },
+      { kind: "dsh", command: "" },
+      { kind: "hermes", command: "" },
+    ]);
+    expect(
+      withStandardAgents([
+        { kind: "cursor", command: "" },
+        { kind: "zcode", command: "" },
+        { kind: "cursor", command: "" },
+        { kind: "command", command: "my-agent" },
+      ])
+    ).toEqual([
+      { kind: "cursor", command: "" },
+      { kind: "zcode", command: "" },
+      { kind: "command", command: "my-agent" },
+      { kind: "dsh", command: "" },
+      { kind: "hermes", command: "" },
+    ]);
+    expect(wakeAgentCandidates(undefined, "cursor").map((item) => item.kind)).toEqual([
+      "cursor",
+      "zcode",
+      "dsh",
+      "hermes",
+    ]);
+    expect(wakeAgentCandidates([{ kind: "zcode", command: "" }], "cursor").map((item) => item.kind)).toEqual([
+      "zcode",
+      "cursor",
+      "dsh",
+      "hermes",
+    ]);
+    expect(wakeAgentCandidates([], "cursor")).toEqual([]);
+  });
+
+  it("builds fix and organize argv for dsh and hermes with session format checks", () => {
+    const vars = {
+      prompt,
+      cwd: "/work/counter",
+      bugId: "4",
+      publicId: "SOC-4",
+      projectCode: "SOC",
+    };
+    const dshFix = buildLaunchArgv({
+      agent: "dsh",
+      argv: null,
+      applyEdits: true,
+      sessionId: "session-1",
+      vars,
+    });
+    expect(dshFix.slice(0, 2)).toEqual(["dsh", "--profile"]);
+    expect(dshFix[dshFix.indexOf("--permission-mode") + 1]).toBe("workspace-write");
+    expect(dshFix[dshFix.indexOf("--session-id") + 1]).toBe("session-1");
+    expect(dshFix.at(-1)).toBe(prompt);
+
+    const dshRead = buildLaunchArgv({
+      agent: "dsh",
+      argv: null,
+      applyEdits: false,
+      sessionId: "bad_session",
+      vars,
+    });
+    expect(dshRead[dshRead.indexOf("--permission-mode") + 1]).toBe("read-only");
+    expect(dshRead).not.toContain("--session-id");
+
+    const hermesFix = buildLaunchArgv({
+      agent: "hermes",
+      argv: null,
+      applyEdits: true,
+      sessionId: "local-1",
+      vars,
+    });
+    expect(hermesFix.slice(0, 3)).toEqual(["hermes", "chat", "-q"]);
+    expect(hermesFix).toContain("--yolo");
+    expect(hermesFix[hermesFix.indexOf("--in") + 1]).toBe("/work/counter");
+    expect(hermesFix[hermesFix.indexOf("--resume") + 1]).toBe("local-1");
+
+    const hermesRead = buildLaunchArgv({
+      agent: "hermes",
+      argv: null,
+      applyEdits: false,
+      sessionId: "not-a-session",
+      vars,
+    });
+    expect(hermesRead).not.toContain("--yolo");
+    expect(hermesRead[hermesRead.indexOf("-t") + 1]).toBe("web,file");
+    expect(hermesRead).not.toContain("--resume");
+  });
+
+  it("fails over to the next agent when the previous one exits with a quota error", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "wake-failover-"));
+    const calls: string[] = [];
+    const stderrLog = path.join(root, "runs", "SOC-9-1.err");
+    const server = createWakeServer({
+      listen: "127.0.0.1:0",
+      agent: "cursor",
+      argv: null,
+      allowLan: false,
+      applyEdits: true,
+      secrets: ["whsec_test"],
+      cwd: "",
+      projects: { SOC: root },
+      sessionFile: path.join(root, "sessions.json"),
+      runDir: path.join(root, "runs"),
+      startAgent: async (command: string, _args: string[], _cwd: string, logFile: string, _onExit: unknown, opts?: { onFail?: (e: Error) => void }) => {
+        calls.push(command);
+        if (command === "agent") {
+          throw new Error("agent 额度不足（退出码 75）");
+        }
+        if (command === "zcode") {
+          fs.mkdirSync(path.dirname(logFile), { recursive: true });
+          fs.writeFileSync(stderrLog, "ActionRequiredError: Monthly additional usage limit reached\n");
+          throw new Error("zcode 额度不足（退出码 75）");
+        }
+        return 4242;
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const body = JSON.stringify({
+      event: "bug.needs_agent",
+      project: { code: "SOC", id: 1, name: "柜台" },
+      bug: { id: 9, publicId: "SOC-9" },
+      prompt: "修这张单",
+      agents: [
+        { kind: "cursor", command: "" },
+        { kind: "zcode", command: "" },
+      ],
+    });
+    const res = await fetch(`http://127.0.0.1:${port}/wake`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Bugboard-Signature": `sha256=${sign("whsec_test", body)}`,
+      },
+      body,
+    });
+    const payload = (await res.json()) as { spawned?: boolean; pid?: number; agent?: string };
+    const stderrWritten = fs.existsSync(stderrLog);
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+    expect(res.status).toBe(202);
+    expect(payload.spawned).toBe(true);
+    expect(payload.pid).toBe(4242);
+    expect(payload.agent).toBe("dsh");
+    expect(calls).toEqual(["agent", "zcode", "dsh"]);
+    expect(stderrWritten).toBe(true);
+  });
+
+  it("switches agents even after the first process passes startup and later hits quota", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "wake-late-"));
+    const calls: string[] = [];
+    const server = createWakeServer({
+      listen: "127.0.0.1:0",
+      agent: "cursor",
+      argv: null,
+      allowLan: false,
+      applyEdits: true,
+      secrets: ["whsec_test"],
+      cwd: "",
+      projects: { SOC: root },
+      sessionFile: path.join(root, "sessions.json"),
+      runDir: path.join(root, "runs"),
+      startAgent: async (command: string, _args: string[], _cwd: string, _logFile: string, _onExit: unknown, opts?: { onFail?: (e: Error) => void }) => {
+        calls.push(command);
+        if (command === "agent") {
+          setImmediate(() => opts?.onFail?.(new Error("ActionRequiredError: Monthly additional usage limit reached")));
+          return 1111;
+        }
+        return 2222;
+      },
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const body = JSON.stringify({
+      event: "bug.needs_agent",
+      project: { code: "SOC", id: 1, name: "柜台" },
+      bug: { id: 10, publicId: "SOC-10" },
+      prompt: "修这张单",
+      agents: [
+        { kind: "cursor", command: "" },
+        { kind: "zcode", command: "" },
+      ],
+    });
+    const res = await fetch(`http://127.0.0.1:${port}/wake`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Bugboard-Signature": `sha256=${sign("whsec_test", body)}`,
+      },
+      body,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+    expect(res.status).toBe(202);
+    expect(calls).toEqual(["agent", "zcode"]);
+  });
+
+  it("rejects an early quota exit in startAgent and reports later exit via onFail", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "wake-startagent-"));
+    const log = path.join(root, "early.json");
+    await expect(
+      startAgent(
+        process.execPath,
+        ["-e", "process.stderr.write('ActionRequiredError: Monthly additional usage limit reached\\n'); process.exit(75)"],
+        root,
+        log,
+        () => {},
+        { startupMs: 1200 }
+      )
+    ).rejects.toThrow(/额度不足|额度/);
+    const lateLog = path.join(root, "late.json");
+    const failed = new Promise<Error>((resolve) => {
+      void startAgent(
+        process.execPath,
+        ["-e", "setTimeout(() => { process.stderr.write('quota exceeded\\n'); process.exit(75); }, 120)"],
+        root,
+        lateLog,
+        () => {},
+        { startupMs: 20, onFail: resolve }
+      );
+    });
+    const error = await failed;
+    expect(error.message).toMatch(/额度|退出码/);
+    fs.rmSync(root, { recursive: true, force: true });
   });
 
   it("refuses to launch a shell when asked to organize a walkthrough", async () => {

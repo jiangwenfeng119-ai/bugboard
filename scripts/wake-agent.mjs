@@ -16,7 +16,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { callbackAllowed, isFeatureMapPrompt } from "./ask-protocol.mjs";
+import {
+  AGENT_LABELS,
+  STANDARD_AGENT_ORDER,
+  agentCanResume,
+  callbackAllowed,
+  isFeatureMapPrompt,
+  isQuotaFailure,
+} from "./ask-protocol.mjs";
 import { enqueueAsk, executeAsk, gitSync } from "./ask-runner.mjs";
 import { refreshProjectGraphs } from "./code-graph.mjs";
 
@@ -119,13 +126,43 @@ export function assertAgentCommand(command) {
 }
 
 export function resolveAgents(payloadAgents, fallbackAgent) {
-  if (!Array.isArray(payloadAgents)) {
-    return [{ kind: fallbackAgent === "zcode" ? "zcode" : "cursor", command: "" }];
+  const fallback = STANDARD_AGENT_ORDER.includes(fallbackAgent) ? fallbackAgent : "cursor";
+  if (!Array.isArray(payloadAgents)) return [{ kind: fallback, command: "" }];
+  const picked = [];
+  for (const item of payloadAgents) {
+    const kind = item?.kind === "command" ? "command" : STANDARD_AGENT_ORDER.includes(item?.kind) ? item.kind : "";
+    if (!kind) continue;
+    const command = typeof item?.command === "string" ? item.command.trim() : "";
+    if (kind === "command" && !command) continue;
+    picked.push({ kind, command });
   }
-  return payloadAgents.map((item) => ({
-    kind: item?.kind === "zcode" || item?.kind === "command" ? item.kind : "cursor",
-    command: typeof item?.command === "string" ? item.command.trim() : "",
-  }));
+  return picked;
+}
+
+/** 容错：旧项目名单只存了 Cursor、ZCode 时，按优先级补齐 DSH、Hermes，保证都能接上。 */
+export function withStandardAgents(agents) {
+  const list = Array.isArray(agents) ? agents : [];
+  const picked = [];
+  for (const item of list) {
+    const kind = item?.kind;
+    if (!kind) continue;
+    if (STANDARD_AGENT_ORDER.includes(kind) && picked.some((entry) => entry.kind === kind)) continue;
+    picked.push(item);
+  }
+  for (const kind of STANDARD_AGENT_ORDER) {
+    if (!picked.some((item) => item.kind === kind)) picked.push({ kind, command: "" });
+  }
+  return picked;
+}
+
+/** 叫醒候选：没有名单时按 Cursor、ZCode、DSH、Hermes 顺序；旧名单只存了两个时补齐剩余两个。 */
+export function wakeAgentCandidates(payloadAgents, fallbackAgent = "cursor") {
+  if (!Array.isArray(payloadAgents)) {
+    return STANDARD_AGENT_ORDER.map((kind) => ({ kind, command: "" }));
+  }
+  const resolved = resolveAgents(payloadAgents, fallbackAgent);
+  if (!resolved.length) return [];
+  return withStandardAgents(resolved);
 }
 
 export function planAgentLaunches({ agents, job, applyEdits, vars, sessionId }) {
@@ -136,7 +173,7 @@ export function planAgentLaunches({ agents, job, applyEdits, vars, sessionId }) 
       return { command, args: [vars.prompt] };
     }
     const args = buildLaunchArgv({
-      agent: item.kind === "zcode" ? "zcode" : "cursor",
+      agent: item.kind,
       argv: null,
       applyEdits: organize ? false : applyEdits,
       vars,
@@ -270,28 +307,90 @@ function modeAt(argv, index) {
 }
 
 export function buildLaunchArgv({ agent, argv, applyEdits, vars, sessionId }) {
+  const kind = STANDARD_AGENT_ORDER.includes(agent) ? agent : "cursor";
   const session = usableSessionId(sessionId);
   const filledVars = { ...vars, session };
   const custom = Array.isArray(argv) && argv.length > 0;
-  let args = custom
-    ? fillArgv(argv, filledVars)
-    : agent === "zcode"
-      ? fillArgv(ZCODE_PRESET, filledVars)
-      : [
-          "agent",
-          "-p",
-          "--trust",
-          "--sandbox",
-          "enabled",
-          "--output-format",
-          "json",
-          "--workspace",
-          vars.cwd,
-        ];
 
-  const cursor = agent !== "zcode" && (args[0] === "agent" || args[0] === "cursor-agent" || !custom);
-  if (!cursor) return args;
+  if (custom) {
+    const args = fillArgv(argv, filledVars);
+    if (args[0] !== "agent" && args[0] !== "cursor-agent") return args;
+    return finalizeCursorLaunch(args, { applyEdits, custom, session, cwd: vars.cwd, prompt: vars.prompt });
+  }
 
+  if (kind === "zcode") {
+    const args = [
+      "zcode",
+      "-p",
+      vars.prompt,
+      "--mode",
+      applyEdits ? "yolo" : "guarded",
+      "--json",
+      "--no-color",
+      "--cwd",
+      vars.cwd,
+    ];
+    if (!applyEdits) args.push("--disallowed-tools", "Write,Edit,Bash");
+    if (agentCanResume("zcode", session)) args.push("--resume", session);
+    return args;
+  }
+
+  if (kind === "dsh") {
+    const args = [
+      "dsh",
+      "--profile",
+      "headless",
+      "--json",
+      "--permission-mode",
+      applyEdits ? "workspace-write" : "read-only",
+      "--approval-policy",
+      "never",
+    ];
+    if (agentCanResume("dsh", session)) args.push("--session-id", session);
+    args.push(vars.prompt);
+    return args;
+  }
+
+  if (kind === "hermes") {
+    const args = [
+      "hermes",
+      "chat",
+      "-q",
+      vars.prompt,
+      "--oneshot",
+      "--format",
+      "stream-json",
+      "--in",
+      vars.cwd,
+    ];
+    if (applyEdits) args.push("--yolo");
+    else args.push("-t", "web,file");
+    if (agentCanResume("hermes", session)) args.push("--resume", session);
+    return args;
+  }
+
+  const args = [
+    "agent",
+    "-p",
+    "--trust",
+    "--sandbox",
+    "enabled",
+    "--output-format",
+    "json",
+    "--workspace",
+    vars.cwd,
+  ];
+  const cursorSession = agentCanResume("cursor", session) ? session : "";
+  return finalizeCursorLaunch(args, {
+    applyEdits,
+    custom: false,
+    session: cursorSession,
+    cwd: vars.cwd,
+    prompt: vars.prompt,
+  });
+}
+
+function finalizeCursorLaunch(args, { applyEdits, custom, session, cwd, prompt }) {
   if (!applyEdits) {
     const kept = [];
     for (let i = 0; i < args.length; i += 1) {
@@ -309,48 +408,110 @@ export function buildLaunchArgv({ agent, argv, applyEdits, vars, sessionId }) {
     args.splice(1, 0, "--force");
   }
 
-  if (session && !args.includes("--resume") && !args.some((part) => part.startsWith("--resume="))) {
+  if (session && !args.includes("--resume") && !args.some((part) => String(part).startsWith("--resume="))) {
     args.splice(1, 0, "--resume", session);
   }
-  const hasWorkspace = args.some((part, index) => part === "--workspace" || String(part).startsWith("--workspace=") || (part === "--workspace" && args[index + 1]));
-  if (!hasWorkspace) args.splice(1, 0, "--workspace", vars.cwd);
-  if (!args.includes(vars.prompt)) args.push(vars.prompt);
+  const hasWorkspace = args.some(
+    (part) => part === "--workspace" || String(part).startsWith("--workspace=")
+  );
+  if (!hasWorkspace) args.splice(1, 0, "--workspace", cwd);
+  if (!args.includes(prompt)) args.push(prompt);
   return args;
 }
 
-function startAgent(command, args, cwd, logFile, onExit) {
+export const AGENT_STARTUP_WINDOW_MS = 1500;
+
+export function startAgent(command, args, cwd, logFile, onExit, opts = {}) {
+  const startupMs = Number.isFinite(Number(opts.startupMs))
+    ? Math.max(0, Number(opts.startupMs))
+    : AGENT_STARTUP_WINDOW_MS;
   return new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(logFile), { recursive: true });
     const out = fs.createWriteStream(logFile);
     const err = fs.createWriteStream(logFile.replace(/\.json$/, ".err"));
-    const child = spawn(command, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let child;
+    try {
+      child = spawn(command, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    } catch (error) {
+      out.end();
+      err.end();
+      reject(error instanceof Error ? error : new Error(`${command} 无法启动`));
+      return;
+    }
+    let stdoutTail = "";
+    let stderrTail = "";
+    const appendTail = (tail, chunk) => `${tail}${chunk.toString("utf8")}`.slice(-8000);
+    child.stdout?.on("data", (chunk) => {
+      stdoutTail = appendTail(stdoutTail, chunk);
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderrTail = appendTail(stderrTail, chunk);
+    });
     child.stdout?.pipe(out);
     child.stderr?.pipe(err);
+
     let settled = false;
+    let delivered = false;
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       child.unref();
       resolve(child.pid);
-    }, 400);
-    const fail = (error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(error);
+    }, startupMs);
+
+    const reasonFor = (code, signal) => {
+      const exit = code ?? (signal ? 1 : 1);
+      const merged = [stderrTail, stdoutTail].filter(Boolean).join("\n").trim();
+      const snippet = merged.replace(/\s+/g, " ").slice(-300);
+      if (exit !== 0 && isQuotaFailure("", stderrTail, exit)) {
+        return new Error(`${command} 额度不足（退出码 ${exit}）${snippet ? `：${snippet}` : ""}`);
+      }
+      if (exit === 0) return null;
+      return new Error(`${command} 退出码 ${exit}${snippet ? `：${snippet}` : ""}`);
     };
-    child.once("error", fail);
-    child.once("exit", (code) => {
+
+    const notify = (error) => {
+      if (delivered) return false;
+      delivered = true;
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      } else if (typeof opts.onFail === "function") {
+        try {
+          opts.onFail(error);
+        } catch (callbackError) {
+          console.error(callbackError instanceof Error ? callbackError.message : callbackError);
+        }
+      }
+      return true;
+    };
+
+    child.once("error", (error) => {
+      notify(new Error(`${command} 无法启动：${error instanceof Error ? error.message : error}`));
+    });
+    child.once("close", (code, signal) => {
+      if (delivered) return;
+      const failure = reasonFor(code, signal);
+      if (failure) {
+        notify(failure);
+        return;
+      }
       const done = () => {
-        if (code) fail(new Error(`${command} 退出码 ${code}`));
-        else if (!settled) {
+        if (!settled) {
           settled = true;
           clearTimeout(timer);
           resolve(child.pid);
         }
-        if (!code) onExit();
+        if (typeof onExit === "function") {
+          try {
+            onExit();
+          } catch (callbackError) {
+            console.error(callbackError instanceof Error ? callbackError.message : callbackError);
+          }
+        }
       };
-      if (out.closed) done();
+      if (out.closed || out.writableFinished) done();
       else out.once("close", done);
     });
   });
@@ -519,36 +680,35 @@ export function createWakeServer(config) {
       publicId: String(payload.bug?.publicId || ""),
       projectCode: code,
     };
+    const candidates = Array.isArray(payload.agents)
+      ? wakeAgentCandidates(payload.agents, config.agent)
+      : organize || !config.argv
+        ? wakeAgentCandidates(undefined, config.agent)
+        : resolveAgents(undefined, config.agent);
     let launches;
+    let launchNames;
     try {
-      launches = Array.isArray(payload.agents)
-        ? planAgentLaunches({
-            agents: resolveAgents(payload.agents, config.agent),
-            job: organize ? "organize" : "fix",
-            applyEdits: config.applyEdits,
-            vars,
-            sessionId,
-          })
-        : organize
-          ? planAgentLaunches({
-              agents: resolveAgents(undefined, config.agent),
-              job: "organize",
-              applyEdits: false,
-              vars,
-              sessionId: "",
-            })
-          : [
-              (() => {
-                const args = buildLaunchArgv({
-                  agent: config.agent,
-                  argv: config.argv,
-                  applyEdits: config.applyEdits,
-                  vars,
-                  sessionId,
-                });
-                return { command: args[0], args: args.slice(1) };
-              })(),
-            ];
+      if (Array.isArray(payload.agents) || organize || !config.argv) {
+        launches = planAgentLaunches({
+          agents: candidates,
+          job: organize ? "organize" : "fix",
+          applyEdits: organize ? false : config.applyEdits,
+          vars,
+          sessionId: organize ? "" : sessionId,
+        });
+      } else {
+        const args = buildLaunchArgv({
+          agent: config.agent,
+          argv: config.argv,
+          applyEdits: config.applyEdits,
+          vars,
+          sessionId,
+        });
+        launches = [{ command: args[0], args: args.slice(1) }];
+      }
+      launchNames = candidates.map((item) =>
+        item.kind === "command" ? item.command || "自定义命令" : AGENT_LABELS[item.kind] || item.kind || item.command
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "agent 无效";
       send(res, 400, { error: message });
@@ -558,26 +718,83 @@ export function createWakeServer(config) {
       send(res, 200, { ok: true, spawned: false });
       return;
     }
+    if (launches.length === 1 && config.argv && launchNames.length > 1) launchNames = [launchNames[0]];
     const logStem = `${code || "project"}-${organize ? `cap-${captureId || "na"}` : bugId || "na"}`.replace(
       /[^\w.-]+/g,
       "_"
     );
+    const logNameFor = (index) =>
+      launches.length === 1 ? `${logStem}.json` : `${logStem}-${index + 1}.json`;
+    const targetLabel = vars.publicId || captureId || vars.bugId;
+    const labelFor = (index) => launchNames[index] || launches[index]?.command || `Agent ${index + 1}`;
+    const spawnAgent = typeof config.startAgent === "function" ? config.startAgent : startAgent;
+    const tried = new Set();
+    let switchChain = Promise.resolve();
+
+    const launchNextFrom = (startIndex, previousName = "") => {
+      if (startIndex >= launches.length) {
+        console.error(`${previousName || "Agent"} 失败，没有更多可切换的 Agent ${targetLabel}`);
+        return;
+      }
+      switchChain = switchChain.then(async () => {
+        for (let index = startIndex; index < launches.length; index += 1) {
+          if (tried.has(index)) continue;
+          const launch = launches[index];
+          const logName = logNameFor(index);
+          try {
+            const pid = await spawnAgent(
+              launch.command,
+              launch.args,
+              cwd,
+              path.join(config.runDir, logName),
+              rememberLater(path.join(config.runDir, logName), config.sessionFile, key),
+              { onFail: (error) => onCandidateFailure(index, error) }
+            );
+            console.log(
+              previousName
+                ? `已切换 ${previousName} → ${labelFor(index)} pid=${pid} ${targetLabel} cwd=${cwd}`
+                : `已拉起 ${launch.command} pid=${pid} ${targetLabel} cwd=${cwd}`
+            );
+            return;
+          } catch (error) {
+            tried.add(index);
+            const message = error instanceof Error ? error.message : "拉起失败";
+            console.error(previousName ? `${labelFor(index)} 未能接替：${message}` : message);
+            previousName = labelFor(index);
+          }
+        }
+        console.error(`所有 Agent 都拉起失败 ${targetLabel}`);
+      });
+      return switchChain;
+    };
+
+    const onCandidateFailure = (index, error) => {
+      if (tried.has(index)) return;
+      tried.add(index);
+      const failedName = labelFor(index);
+      const failure = error instanceof Error ? error.message : String(error || "退出失败");
+      console.error(`${failedName} 失败，正在切换到下一个 Agent：${failure}`);
+      void launchNextFrom(index + 1, failedName);
+    };
+
     let lastError = "拉起失败";
     for (let index = 0; index < launches.length; index += 1) {
       const launch = launches[index];
-      const logName = launches.length === 1 ? `${logStem}.json` : `${logStem}-${index + 1}.json`;
+      const logName = logNameFor(index);
       try {
-        const pid = await startAgent(
+        const pid = await spawnAgent(
           launch.command,
           launch.args,
           cwd,
           path.join(config.runDir, logName),
-          rememberLater(path.join(config.runDir, logName), config.sessionFile, key)
+          rememberLater(path.join(config.runDir, logName), config.sessionFile, key),
+          { onFail: (error) => onCandidateFailure(index, error) }
         );
-        console.log(`已拉起 ${launch.command} pid=${pid} ${vars.publicId || captureId || vars.bugId} cwd=${cwd}`);
+        console.log(`已拉起 ${launch.command} pid=${pid} ${targetLabel} cwd=${cwd}`);
         send(res, 202, { ok: true, spawned: true, pid, agent: launch.command });
         return;
       } catch (error) {
+        tried.add(index);
         lastError = error instanceof Error ? error.message : "拉起失败";
         console.error(lastError);
       }
@@ -727,7 +944,7 @@ export async function executeOptimize(config, payload, cwd) {
   } else {
     const prompt = String(payload.prompt || "");
     const args = buildLaunchArgv({
-      agent: config.agent === "zcode" ? "zcode" : "cursor",
+      agent: STANDARD_AGENT_ORDER.includes(config.agent) ? config.agent : "cursor",
       argv: null,
       applyEdits: true,
       vars: { prompt, cwd, bugId: String(id), publicId: "", projectCode: "ASK", session: "" },
@@ -773,7 +990,7 @@ export function spawnImmediateReleaseAgent(config, payload) {
   fs.mkdirSync(config.runDir, { recursive: true });
   const prompt = immediateReleasePrompt(payload?.project || {});
   const args = buildLaunchArgv({
-    agent: config.agent === "zcode" ? "zcode" : "cursor",
+    agent: STANDARD_AGENT_ORDER.includes(config.agent) ? config.agent : "cursor",
     argv: config.argv,
     applyEdits: true,
     vars: {

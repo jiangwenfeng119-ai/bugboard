@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  AGENT_LABELS,
   appendDeepBrief,
+  askAgentCandidates,
   askEnv,
   askSearchTerms,
   buildAskArgv,
@@ -15,6 +17,7 @@ import {
   draftAskAnswer,
   explainAskFailure,
   fallbackAskAnswer,
+  isQuotaFailure,
   isTransientAskFailure,
   rejectPromptEcho,
   withFilingAdvice,
@@ -566,66 +569,132 @@ export async function executeAsk(config, payload, deps = {}) {
       console.log(`问答 ${code} #${payload.runId} 功能地图`);
       await send({ kind: "status", text: "正在启动回答", mirrorSha });
     }
-    const args = buildAskArgv({ cwd: dir, prompt, sessionId: payload.sessionId || "" });
+    const candidates = askAgentCandidates(payload.agents);
+    let finished = { code: 1, stderr: "", aborted: false };
+    let lastRollback = { reverted: 0, headChanged: false, branchChanged: false };
     let answer = "";
     let sessionId = "";
     let wrote = false;
-    let pending = "";
-    let streamed = false;
-    let flushTimer = null;
-    const flush = async () => {
-      if (!pending) return;
-      const text = pending;
-      pending = "";
-      await send({ kind: "delta", text, mirrorSha });
-    };
-    const schedule = () => {
-      if (flushTimer) return;
-      const delay = streamed ? 200 : 0;
-      streamed = true;
-      flushTimer = setTimeout(() => {
-        flushTimer = null;
-        void flush();
-      }, delay);
-    };
-    const child = launch(args[0], args.slice(1), dir, askEnv(deps.env || process.env));
-    launched = true;
-    const finished = await readAgent(child, (line) => {
-      const parsed = parseAskStreamLine(line);
-      if (parsed.kind === "write") {
-        wrote = true;
-        const command = String(parsed.command || "").replace(/\s+/g, " ").slice(0, 120);
-        console.log(`问答 ${code} #${payload.runId} 拒绝写入 ${parsed.name || ""} ${command}`.trim());
-        return "abort";
+    let errored = "";
+    for (let index = 0; index < candidates.length; index += 1) {
+      const candidate = candidates[index];
+      const args = buildAskArgv({
+        agent: candidate.kind,
+        cwd: dir,
+        prompt,
+        sessionId: payload.sessionId || "",
+      });
+      let pending = "";
+      let streamed = false;
+      let flushTimer = null;
+      const flush = async () => {
+        if (!pending) return;
+        const text = pending;
+        pending = "";
+        await send({ kind: "delta", text, mirrorSha });
+      };
+      const schedule = () => {
+        if (flushTimer) return;
+        const delay = streamed ? 200 : 0;
+        streamed = true;
+        flushTimer = setTimeout(() => {
+          flushTimer = null;
+          void flush();
+        }, delay);
+      };
+      const launchEnv = askEnv(deps.env || process.env);
+      if (candidate.kind === "hermes") launchEnv.TERMINAL_CWD = dir;
+      let child;
+      try {
+        child = launch(args[0], args.slice(1), dir, launchEnv);
+      } catch (error) {
+        const name = candidate.name || AGENT_LABELS[candidate.kind] || candidate.kind;
+        const message = error instanceof Error ? error.message : `${name} 无法启动`;
+        errored = message;
+        finished = { code: 1, stderr: message, aborted: false };
+        const next = candidates[index + 1];
+        if (next && isQuotaFailure(message, message, 1)) {
+          console.log(`问答 ${code} #${payload.runId} ${name} 额度不足，切换到 ${next.name || next.kind}`);
+          await send({
+            kind: "status",
+            text: `当前 Agent (${name}) 额度不足，正在自动切换到下一个 Agent...`,
+            mirrorSha,
+          });
+          answer = "";
+          sessionId = "";
+          errored = "";
+          continue;
+        }
+        throw new Error(message);
       }
-      if (parsed.kind === "text") {
-        answer += parsed.text;
-        pending += parsed.text;
-        schedule();
+      launched = true;
+      try {
+        finished = await readAgent(child, (line) => {
+          const parsed = parseAskStreamLine(line);
+          if (parsed.kind === "write") {
+            wrote = true;
+            const command = String(parsed.command || "").replace(/\s+/g, " ").slice(0, 120);
+            console.log(`问答 ${code} #${payload.runId} 拒绝写入 ${parsed.name || ""} ${command}`.trim());
+            return "abort";
+          }
+          if (parsed.kind === "text") {
+            answer += parsed.text;
+            pending += parsed.text;
+            schedule();
+          }
+          if (parsed.kind === "status") void send({ kind: "status", text: parsed.text, mirrorSha });
+          if (parsed.sessionId) sessionId = parsed.sessionId;
+          if (parsed.kind === "error" && !errored) errored = parsed.text;
+          if (parsed.kind === "result" && parsed.text) answer = parsed.text;
+          return "";
+        }, deps.agentTimeoutMs || (mode === "deep" ? 3 * 60 * 1000 : 4 * 60 * 1000));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Agent 无法启动";
+        finished = { code: 1, stderr: message, aborted: false };
+        if (!errored) errored = message;
       }
-      if (parsed.kind === "status") void send({ kind: "status", text: parsed.text, mirrorSha });
-      if (parsed.sessionId) sessionId = parsed.sessionId;
-      if (parsed.kind === "result" && parsed.text) answer = parsed.text;
-      return "";
-    }, deps.agentTimeoutMs || (mode === "deep" ? 3 * 60 * 1000 : 4 * 60 * 1000));
-    if (flushTimer) clearTimeout(flushTimer);
-    await flush();
-    launched = false;
-    const rollback = revertIfMutated();
-    if (wrote) {
-      await send({ kind: "reverted", text: "这次没有回答。代码没有被改动。", mirrorSha });
-      return { reverted: true, rollback: rollback.reverted };
+      if (flushTimer) clearTimeout(flushTimer);
+      await flush();
+      launched = false;
+      const rollback = revertIfMutated();
+      lastRollback = rollback;
+      if (wrote) {
+        await send({ kind: "reverted", text: "这次没有回答。代码没有被改动。", mirrorSha });
+        return { reverted: true, rollback: rollback.reverted };
+      }
+      if (rollback.headChanged || rollback.branchChanged) {
+        await send({ kind: "reverted", text: "分支指针在问答期间发生变化，这次没有给出回答。", mirrorSha });
+        return { reverted: true, rollback: rollback.reverted };
+      }
+      if (finished.aborted) break;
+      const failureText = [errored, finished.stderr].filter(Boolean).join("\n");
+      if (isQuotaFailure(answer, failureText, finished.code)) {
+        const name = candidate.name || AGENT_LABELS[candidate.kind] || candidate.kind;
+        const next = candidates[index + 1];
+        if (!next) {
+          await send({ kind: "failed", text: `${name} 额度不足，没有更多可切换的 Agent。`, mirrorSha });
+          return { error: `${name} 额度不足` };
+        }
+        console.log(`问答 ${code} #${payload.runId} ${name} 额度不足，切换到 ${next.name || next.kind}`);
+        await send({
+          kind: "status",
+          text: `当前 Agent (${name}) 额度不足，正在自动切换到下一个 Agent...`,
+          mirrorSha,
+        });
+        answer = "";
+        sessionId = "";
+        errored = "";
+        continue;
+      }
+      break;
     }
-    if (rollback.headChanged || rollback.branchChanged) {
-      await send({ kind: "reverted", text: "分支指针在问答期间发生变化，这次没有给出回答。", mirrorSha });
-      return { reverted: true, rollback: rollback.reverted };
-    }
+    const rollback = lastRollback;
     if (finished.aborted && mode === "deep") {
       const partial = rejectPromptEcho(answer).trim();
       const usablePartial = /判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/m.test(partial);
       const text = withFilingAdvice(question, usablePartial ? partial : fallbackAskAnswer(tableAnswer));
       await send({ kind: "delta", text, mirrorSha });
-      await send({ kind: "done", text, sessionId: usablePartial ? sessionId : "", mirrorSha });
+      await send({ kind: "done", text: usablePartial ? partial : fallbackAskAnswer(tableAnswer), sessionId: usablePartial ? sessionId : "", mirrorSha });
       return { sha: mirrorSha, fallback: true, rollback: rollback.reverted };
     }
     if (finished.aborted) {
@@ -635,7 +704,7 @@ export async function executeAsk(config, payload, deps = {}) {
     answer = rejectPromptEcho(answer).trim();
     if (isTransientAskFailure(answer) || isTransientAskFailure(finished.stderr)) answer = "";
     answer = answer || fallbackAskAnswer(tableAnswer);
-    if (!answer.trim()) throw new Error(finished.stderr.trim().slice(0, 300) || "没有得到回答");
+    if (!answer.trim()) throw new Error(errored || finished.stderr.trim().slice(0, 300) || "没有得到回答");
     answer = withFilingAdvice(question, answer);
     await send({ kind: "done", text: answer, sessionId, mirrorSha });
     return { sha: mirrorSha, sessionId, rollback: rollback.reverted };
