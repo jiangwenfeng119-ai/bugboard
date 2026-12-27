@@ -63,7 +63,7 @@ export function askAgentCandidates(agents) {
 const ASK_CUT = /在哪里|在哪|是什么|怎么|如何|有没有|是否|请问|能不能|可以吗|为什么|什么原因/;
 const ASK_SPLIT = /[啊呢吧吗呀？?！!。，,、\s的里并后和与或把被让给从到]+/;
 const ASK_EDGE = /^(请|帮我|希望|目前|现在|这个|那个|一个|我们|你们|他们)+|(生成|之后|之前|里面|当中|相关|问题|优化|修改|显示|无法|不能|没有|一下)+$/g;
-const DEFECT = /停了|中止|没有反应|没反应|无反应|闪退|白屏|丢失|不可用|无效|报错|无法|不能|不对|出错|失败|不显示|显示不全|错误|异常|冲突|卡顿|空白|空壳|算错|混乱|打不开|点了.{0,8}没/;
+const DEFECT = /停了|中止|没有反应|没反应|无反应|闪退|白屏|丢失|不可用|无效|报错|无法|(?<!能)不能|不对|出错|失败|不显示|显示不全|错误|异常|冲突|卡顿|空白|空壳|算错|混乱|打不开|点了.{0,8}没/;
 const VAGUE_PLACE = /^(页面|菜单|按钮|界面|功能|系统|登录|登陆|设置|问题|状态|动作|搜索|项目|密码|报告|中心|管理|字段)$/;
 const GENERIC_LABEL = /^(中文|选择|创建|描述|内容|报障|标题|财务|商品|物流|客户|语言|确定|取消|保存|删除|编辑|返回|关闭|提交|新增|添加|修改|查看|详情|全部|更多|其他|提示|成功|失败|加载|暂无|当前|已经|可以|没有|确认|实际|系统)$/;
 const LOGIN_HEAD = /^(退出|显示|选择|点击|直接|确认|修改|处理|修复|查询|移除|升级|进入|使用|打开|返回|关闭|取消|删除|新增|添加|所有|全部|其他|没有|一个|这个|那个)$/;
@@ -396,7 +396,10 @@ export function appendDeepBrief({ prompt, tableAnswer, imagePaths, imagesOmitted
     String(prompt || "").trimEnd(),
     "",
     "这次只读当前工作区里的代码。只理解问题、查询现有代码、回答问题；不要改文件，不要提交。",
+    "问答直接读当前项目目录里现在的代码，不要说成默认分支镜像，也不要另拷一份仓库。",
     "先理解问题，直接读相关代码，先看附上的图片，尽快给出准确、简洁的回答。按下面的确认规则作答。查表结果只供对照，以当前代码和图片为准。",
+    "不要把查代码、读技能、对照仓库的过程写进回答。第一句直接回答用户问的那件事。",
+    "最后单独一行必须是判断。仓库路径写在判断行之前作为依据。判断是已经有了时，写清现在情况和为什么不必报障。",
   ];
   if (asksExistence(question)) {
     const focus = existenceFocus(question);
@@ -609,17 +612,116 @@ function rewriteMisfiledExplanation(question, answer) {
   return unsureStatusRewrite(question, text);
 }
 
+const JUDGMENT_LINE = /^判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/;
+
+function extractJudgment(answer) {
+  const kept = [];
+  let judgment = "";
+  for (const line of String(answer || "").split(/\r?\n/)) {
+    const match = line.trim().match(JUDGMENT_LINE);
+    if (match) {
+      judgment = match[1];
+      continue;
+    }
+    kept.push(line);
+  }
+  return { judgment, body: kept.join("\n").trim() };
+}
+
+function stripFilingBlock(body) {
+  const kept = [];
+  for (const line of String(body || "").split(/\r?\n/)) {
+    const text = line.trim();
+    if (/^标题[:：]/.test(text) || /^描述[:：]/.test(text) || /^优先级[:：]/.test(text) || /^附件[:：]/.test(text)) break;
+    kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
+
+const PROCESS_LEAD =
+  /^(先对照|先查|先按|先读|先核对|我先|接下来|接着核对|我会先|我会只读|用户在问|这个问题是在问|用户明确要求|测试和手册都提到|问题只有|工作区里还没)/;
+const PROCESSISH = /只读|工作区|对照|核对|扫到|确认现在|查代码|读技能|当前仓库|当前项目|按实际/;
+const CONCLUSION_AT =
+  /现在没有。这是新功能。|这是现有功能坏了。|还确认不了|现在还看不出|现在可以这样做：|(?:(?<=^)|(?<=[。！？\n]))能。|\*\*/;
+
+function stripProcessLead(body) {
+  const text = String(body || "").trim();
+  if (!text) return text;
+  const parts = text.split(/(?<=[。！？\n])/);
+  let index = 0;
+  while (index < parts.length) {
+    const piece = parts[index].trim();
+    if (!piece) {
+      index += 1;
+      continue;
+    }
+    if (
+      PROCESS_LEAD.test(piece) ||
+      /对照当前工作区|读当前仓库|按报障前问答|我先核对|还没扫到|接着核对|我会只读/.test(piece)
+    ) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  let rest = parts.slice(index).join("").trim() || text;
+  const hit = CONCLUSION_AT.exec(rest);
+  if (hit && hit.index > 0 && hit.index < 240) {
+    const prefix = rest.slice(0, hit.index);
+    if (PROCESSISH.test(prefix)) rest = rest.slice(hit.index).trim();
+  }
+  return rest || text;
+}
+
+function inferJudgment(question, body) {
+  const text = String(body || "");
+  if (/这件已经决定不做/.test(text)) return "已经决定不做";
+  if (/现在没有。这是新功能/.test(text) || /^现在没有[。.]/m.test(text)) return "建议报障";
+  if (/这是现有功能坏了/.test(text)) return "建议报障";
+  if (/还确认不了|还没对照到|请补充：哪个页面|请补充这三项|信息不够|还对不上/.test(text)) return "没有把握";
+  if (looksLikeDefect(question)) return "建议报障";
+  if (text.replace(/\s+/g, "").length >= 16) return "已经有了";
+  return "没有把握";
+}
+
+function reconcileJudgment(body, judgment) {
+  const text = String(body || "");
+  if (judgment !== "建议报障") return judgment;
+  if (/现在没有。这是新功能/.test(text) || /这是现有功能坏了/.test(text)) return judgment;
+  if (/信息不够|还对不上|还确认不了|请补充这三项|请补充：哪个页面|看不出是哪/.test(text)) return "没有把握";
+  return judgment;
+}
+
+function withExistsClosing(body) {
+  const text = String(body || "").trim();
+  if (!text) return "现在已经能这样做。这项已经有了，不必为此报障。";
+  if (/不必为此报障|不用为此报障|不必报障|不用报障/.test(text)) return text;
+  return `${text}\n\n这项现在已经有了，不必为此报障。`;
+}
+
+function closeAskAnswer(question, answer) {
+  const extracted = extractJudgment(answer);
+  let body = stripProcessLead(extracted.body);
+  const judgment = reconcileJudgment(body, extracted.judgment || inferJudgment(question, body));
+  if (judgment === "已经有了" || judgment === "已经决定不做") {
+    body = stripFilingBlock(body);
+    if (judgment === "已经有了") body = withExistsClosing(body);
+  }
+  return `${body}\n判断：${judgment}`.trim();
+}
+
 export function withFilingAdvice(question, answer) {
-  const text = rewriteMisfiledExplanation(
+  const rewritten = rewriteMisfiledExplanation(
     question,
     rewriteDefectOpening(question, rewritePrematureFiling(question, String(answer || "").trim())),
   );
+  const text = closeAskAnswer(question, rewritten);
   if (!text || /^优先级[:：]/m.test(text)) return text;
   const lines = text.split(/\r?\n/);
   let judgment = "";
   let at = -1;
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const match = lines[i].trim().match(/^判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/);
+    const match = lines[i].trim().match(JUDGMENT_LINE);
     if (!match) continue;
     judgment = match[1];
     at = i;

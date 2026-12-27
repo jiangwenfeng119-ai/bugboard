@@ -1030,6 +1030,120 @@ describe("ask protocol", () => {
     expect(brief).toContain("不要生成报障标题");
   });
 
+  it("closes answers that omitted the judgment line and only drafts a bug when needed", () => {
+    const exists = withFilingAdvice(
+      "新建报障前能不能先问项目助理？在哪个页面问？",
+      "能。新建报障前可以先问项目助理。入口在新建报障侧栏的「问问项目助理」。\n\n依据：`src/app/projects/[id]/bugs/NewBugPanel.tsx`。",
+    );
+    expect(exists).toContain("问问项目助理");
+    expect(exists).toContain("不必为此报障");
+    expect(exists).not.toMatch(/标题[:：]/);
+    expect(exists.trim().endsWith("判断：已经有了")).toBe(true);
+    expect(looksLikeDefect("新建报障前能不能先问项目助理？在哪个页面问？")).toBe(false);
+
+    const how = withFilingAdvice(
+      "待产品经理确认时，产品经理可以点哪些操作？",
+      "待产品经理确认时可以点「可以做」「要求补充」「不做，标为不属实」。\n判断：已经有了\n依据：`src/lib/state-machine.ts`。",
+    );
+    expect(how).toContain("可以做");
+    expect(how).not.toMatch(/标题[:：]/);
+    expect(how.trim().endsWith("判断：已经有了")).toBe(true);
+
+    const missing = withFilingAdvice(
+      "能不能把报障自动发到企业微信？",
+      "现在没有。这是新功能。报障只留在网页里。\n\n依据：`src/lib/dispatch.ts`",
+    );
+    expect(missing).toContain("现在没有。这是新功能。");
+    expect(missing).toMatch(/标题[:：]/);
+    expect(missing).toMatch(/优先级[:：]/);
+    expect(missing.trim().endsWith("判断：建议报障")).toBe(true);
+
+    const purpose = withFilingAdvice(
+      "项目问答是干什么的？",
+      "项目问答是报障前的只读问答。问答直接读当前项目目录里的代码。\n\n依据：`src/lib/ask-store.ts`。",
+    );
+    expect(purpose).toContain("只读问答");
+    expect(purpose).not.toMatch(/标题[:：]/);
+    expect(purpose.trim().endsWith("判断：已经有了")).toBe(true);
+  });
+
+  it("drops the investigation lead-in so the answer starts with the conclusion", () => {
+    const exists = withFilingAdvice(
+      "新建报障前能不能先问项目助理？在哪个页面问？",
+      "先对照当前工作区里新建报障和问问项目助理的实现，确认能不能在建单前问、入口在哪。能。新建报障前可以先问项目助理。入口在新建报障侧栏的「问问项目助理」。\n判断：已经有了",
+    );
+    expect(exists.startsWith("能。")).toBe(true);
+    expect(exists).not.toContain("先对照当前工作区");
+    expect(exists).toContain("不必为此报障");
+    expect(exists.trim().endsWith("判断：已经有了")).toBe(true);
+
+    const buttons = withFilingAdvice(
+      "待产品经理确认时，产品经理可以点哪些操作？",
+      "这个问题是在问「待产品经理确认」时产品经理能点哪些操作。我先对照当前工作区里的状态和界面实现，再按实际按钮作答。测试和手册都提到「可以做 / 要求补充 / 不做」。接下来对照状态机和详情页上的实际按钮，确认谁能点、点完状态怎么变。**待产品经理确认**时，有权限的人可以点 **可以做**、**要求补充**、**不做，标为不属实**。\n判断：已经有了",
+    );
+    expect(buttons.startsWith("**待产品经理确认**")).toBe(true);
+    expect(buttons).not.toContain("这个问题是在问");
+    expect(buttons).not.toContain("我先对照");
+
+    const missing = withFilingAdvice(
+      "能不能把报障自动发到企业微信？",
+      "先查当前仓库里有没有把报障发到企业微信的实现，再对照界面和现有通知方式作答。现在没有。这是新功能。当前代码里没有企业微信通道。\n判断：建议报障",
+    );
+    expect(missing.startsWith("现在没有。这是新功能。")).toBe(true);
+    expect(missing).toMatch(/标题[:：]/);
+    expect(missing.trim().endsWith("判断：建议报障")).toBe(true);
+
+    const scanned = withFilingAdvice(
+      "能不能把报障自动发到企业微信？",
+      "工作区里还没扫到企业微信发送实现。接着核对通知、分派和产品决定，确认现在最接近的做法。现在没有。这是新功能。当前代码里没有企业微信通道。\n判断：建议报障",
+    );
+    expect(scanned.startsWith("现在没有。这是新功能。")).toBe(true);
+    expect(scanned).not.toContain("还没扫到");
+
+    const readonly = withFilingAdvice(
+      "能不能把报障自动发到企业微信？",
+      "我会只读当前工作区代码，确认现在有没有这个能力。现在没有。这是新功能。当前代码里没有企业微信通道。\n判断：建议报障",
+    );
+    expect(readonly.startsWith("现在没有。这是新功能。")).toBe(true);
+    expect(readonly).not.toContain("我会只读");
+
+    const vague = withFilingAdvice(
+      "这个不对。",
+      "问题只有「这个不对」，我先核对有没有附上的截图，以及当前工作区里和这次提问相关的代码与上下文。还确认不了这项能力现在实现了没有。「这个不对」没有说出是哪一页、点了什么、实际看到什么。请补充这三项：哪个页面、做了什么、实际怎样。\n判断：没有把握",
+    );
+    expect(vague.startsWith("还确认不了")).toBe(true);
+    expect(vague).not.toContain("我先核对");
+    expect(vague.trim().endsWith("判断：没有把握")).toBe(true);
+  });
+
+  it("keeps an underspecified complaint as unsure even if the agent marked it as file", () => {
+    const vague = withFilingAdvice(
+      "这个不对。",
+      [
+        "「这个不对」信息不够，现在还对不上是哪一处。看不出是哪一页、做了什么、实际看到了什么。",
+        "请补充这三项：哪个页面、做了什么、实际怎样。",
+        "",
+        "标题：这个不对",
+        "描述：",
+        "## 环境",
+        "（提交前补上页面或菜单）",
+        "优先级：P2（信息不够）",
+        "附件：建议补一张出问题那一屏的截图。",
+        "判断：建议报障",
+      ].join("\n"),
+    );
+    expect(vague).toContain("信息不够");
+    expect(vague).toMatch(/标题[:：]/);
+    expect(vague.trim().endsWith("判断：没有把握")).toBe(true);
+    expect(vague).not.toMatch(/判断：建议报障\s*$/);
+
+    const broken = withFilingAdvice(
+      "新建报障页点了「提交报障」没有反应。",
+      "这是现有功能坏了。现在的做法应该是填了标题再点提交报障。这次点了没有反应。\n判断：建议报障",
+    );
+    expect(broken.trim().endsWith("判断：建议报障")).toBe(true);
+  });
+
   it("drops an answer that only repeats the ask prompt", () => {
     const echoed = "你是这个项目的只读助手。不能修改文件，不能提交。\n判断：没有把握";
     expect(rejectPromptEcho(echoed)).toBe("");

@@ -176,7 +176,10 @@ describe("ask core", () => {
     expect(prompt).toContain("第一段必须先回答用户的问题");
     expect(prompt).toContain("现在是怎么处理的");
     expect(prompt).toContain("不要用「这需要报障」开头");
+    expect(prompt).toContain("最后单独一行必须是判断");
+    expect(prompt).toContain("当前项目目录里现在的代码");
     expect(prompt).toContain("回答只保留本轮给用户看的结论");
+    expect(prompt).toContain("不要把查代码、读技能、对照仓库的过程写进回答");
     expect(prompt).toContain("代码里现在怎么判断");
     expect(prompt).toContain("能够…吗");
     expect(prompt).toContain("是否能");
