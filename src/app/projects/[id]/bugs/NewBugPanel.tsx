@@ -253,7 +253,7 @@ export function NewBugPanel({
   }, [open, title, body, priority, materialNote, quote, steps, confidence, openQuestion, projectId]);
 
   useEffect(() => {
-    if (!initialDraftId || ignoreInitial.current || loadedDraft.current === initialDraftId) return;
+    if (!initialDraftId || ignoreInitial.current) return;
     let cancelled = false;
     loadedDraft.current = initialDraftId;
     void (async () => {

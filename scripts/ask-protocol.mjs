@@ -1650,6 +1650,12 @@ export function parseAskStreamLine(line) {
     }
     return { kind: "result", text: resultText, sessionId };
   }
+  if (data.type === "user") {
+    return sessionId ? { kind: "session", sessionId } : { kind: "ignore" };
+  }
+  if (data.type === "assistant" && (data.model_call_id || typeof data.timestamp_ms !== "number")) {
+    return sessionId ? { kind: "session", sessionId } : { kind: "ignore" };
+  }
   const text = extractText(data);
   if (text) return { kind: "text", text, sessionId };
   if (sessionId) return { kind: "session", sessionId };

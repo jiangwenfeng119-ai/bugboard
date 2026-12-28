@@ -7329,12 +7329,16 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   background: var(--surface);
 }
 
-.bb-ask-q,
-.bb-ask-answer {
+.bb-ask-q {
   margin: 0;
   white-space: pre-wrap;
   font-size: 0.875rem;
   line-height: 1.7;
+}
+
+.bb-ask-answer {
+  margin: 0.45rem 0 0;
+  max-width: none;
 }
 
 .bb-feature-map {

@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { bugBodyUntouched } from "@/lib/bug-body";
 import {
-  answerPieces,
   answerWithoutJudgment,
   askContinueLabel,
   askFillLabel,
@@ -14,7 +13,6 @@ import {
   filingPreview,
   isAskSummarizeQuestion,
   judgmentLabel,
-  scrubAskAnswer,
   shouldSendQueuedAsk,
   type AskJudgment,
   type AskStatus,
@@ -31,6 +29,7 @@ import { filesFromClipboard, pickAskPictures } from "@/lib/ask-paste";
 import { joinAskSpeech, speechSupported, startLiveSpeech } from "@/components/live-speech";
 import type { PendingFile } from "@/components/AttachmentComposer";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { AskAnswer } from "@/components/AskAnswer";
 
 function askForm(input: {
   question: string;
@@ -562,7 +561,7 @@ export function AskBeforeReport({
             return (
               <details key={turn.id} className="bb-ask-earlier">
                 <summary>{turn.question}</summary>
-                {turn.answer ? <AnswerText text={turn.answer} repoUrl={repoUrl} branch={branch} /> : null}
+                {turn.answer ? <AskAnswer text={turn.answer} repoUrl={repoUrl} branch={branch} /> : null}
                 {label ? <span className={`bb-ask-judge is-${turn.judgment}`}>{label}</span> : null}
                 {turn.status === "done" && canSaveKnowledge && turn.answer.trim() ? (
                   <div className="bb-ask-actions">
@@ -859,13 +858,12 @@ function AskTurn({
         <span>问</span>
         {turn.question}
       </p>
-      {turn.status === "streaming" && !turn.answer ? (
+      {turn.status === "streaming" ? (
         <WaitingLine text={turn.statusLine || "正在准备回答"} />
       ) : null}
-      {turn.status === "streaming" && turn.answer && turn.statusLine ? (
-        <p className="bb-ask-status">{turn.statusLine}</p>
+      {turn.status !== "streaming" && turn.answer ? (
+        <AskAnswer text={turn.answer} repoUrl={repoUrl} branch={branch} />
       ) : null}
-      {turn.answer ? <AnswerText text={turn.answer} repoUrl={repoUrl} branch={branch} /> : null}
       {label ? <p className={`bb-ask-judge is-${turn.judgment}`}>{label}</p> : null}
       {turn.cached ? (
         <p className="bb-ask-cache">
@@ -925,19 +923,3 @@ function WaitingLine({ text }: { text: string }) {
   );
 }
 
-function AnswerText({ text, repoUrl, branch }: { text: string; repoUrl: string; branch: string }) {
-  const cleaned = scrubAskAnswer(text) || text;
-  return (
-    <p className="bb-ask-answer">
-      {answerPieces(cleaned, repoUrl, branch).map((piece, index) =>
-        piece.href ? (
-          <a key={index} className="bb-ask-link" href={piece.href} target="_blank" rel="noreferrer">
-            {piece.text}
-          </a>
-        ) : (
-          <span key={index}>{piece.text}</span>
-        )
-      )}
-    </p>
-  );
-}

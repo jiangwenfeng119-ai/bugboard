@@ -166,11 +166,46 @@ describe("ask protocol", () => {
       '{"type":"tool_call","tool_call":{"shellToolCall":{"args":{"command":"echo hi > notes.md"}}}}'
     );
     expect(redirect.kind).toBe("write");
-    const text = parseAskStreamLine('{"type":"assistant","message":{"content":[{"type":"text","text":"入口"}]}}');
+    const text = parseAskStreamLine(
+      '{"type":"assistant","message":{"content":[{"type":"text","text":"入口"}]},"timestamp_ms":1}'
+    );
     expect(text).toMatchObject({ kind: "text", text: "入口" });
     expect(callbackAllowed("http://evil.test/api/ask/callback", "http://127.0.0.1:3080")).toBe(false);
     expect(callbackAllowed("http://127.0.0.1:3080/api/ask/callback", "http://127.0.0.1:3080")).toBe(true);
     expect(callbackAllowed("http://127.0.0.1:3080/wake", "http://127.0.0.1:3080")).toBe(false);
+  });
+
+  it("keeps Cursor prompt echoes and finished tool-side messages out of the answer", () => {
+    const prompt = "你是这个项目的只读助手，质量要对齐处理 Agent。\n<question>\n入口在哪\n</question>";
+    expect(
+      parseAskStreamLine(
+        JSON.stringify({
+          type: "user",
+          message: { role: "user", content: [{ type: "text", text: prompt }] },
+          session_id: "8f23894c-fc08-443c-a7d5-afe8cdfb9105",
+        })
+      )
+    ).toMatchObject({ kind: "session", sessionId: "8f23894c-fc08-443c-a7d5-afe8cdfb9105" });
+    expect(
+      parseAskStreamLine(
+        JSON.stringify({
+          type: "assistant",
+          message: { role: "assistant", content: [{ type: "text", text: "先对照当前工作区代码，确认入口。" }] },
+          session_id: "8f23894c-fc08-443c-a7d5-afe8cdfb9105",
+          model_call_id: "call_1",
+          timestamp_ms: 2,
+        })
+      ).kind
+    ).not.toBe("text");
+    expect(
+      parseAskStreamLine(
+        JSON.stringify({
+          type: "assistant",
+          message: { role: "assistant", content: [{ type: "text", text: "入口在侧边栏。" }] },
+          session_id: "8f23894c-fc08-443c-a7d5-afe8cdfb9105",
+        })
+      ).kind
+    ).not.toBe("text");
   });
 
   it("drafts a short answer from file hits and leaves the feature map on the agent", () => {

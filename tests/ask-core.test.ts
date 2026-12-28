@@ -22,6 +22,7 @@ import {
   redactAskText,
   scrubAskAnswer,
   shouldReuseAskCache,
+  visibleAskAnswer,
 } from "../src/lib/ask-core";
 
 describe("ask core", () => {
@@ -57,6 +58,13 @@ describe("ask core", () => {
     expect(withPrior).toContain("入口在侧边栏");
     expect(withPrior).toContain("判断：已经有了");
     expect(withPrior).not.toContain("上一轮的完整回答");
+  });
+
+  it("hides a leaked prompt and the trailing judgment line from the page", () => {
+    expect(visibleAskAnswer("你是这个项目的只读助手。不能修改文件，不能提交。")).toBe("");
+    expect(
+      visibleAskAnswer("入口在 **变更** 页。\n判断：已经有了"),
+    ).toBe("入口在 **变更** 页。");
   });
 
   it("refuses to reuse ask cache that still opens with a premature filing line", () => {
@@ -372,6 +380,14 @@ describe("ask core", () => {
     const pieces = answerPieces("入口在 src/app/page.tsx 这里", "https://github.com/zx/app", "main");
     expect(pieces.find((piece) => piece.href)?.href).toBe(
       "https://github.com/zx/app/blob/main/src/app/page.tsx"
+    );
+    const bracketed = answerPieces(
+      "依据：`src/app/projects/[id]/changes/page.tsx`",
+      "https://github.com/zx/app",
+      "main",
+    );
+    expect(bracketed.find((piece) => piece.href)?.href).toBe(
+      "https://github.com/zx/app/blob/main/src/app/projects/[id]/changes/page.tsx",
     );
   });
 

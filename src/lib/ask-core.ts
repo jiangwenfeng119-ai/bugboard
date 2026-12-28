@@ -156,6 +156,13 @@ export function scrubAskAnswer(answer: string) {
   return text.replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** 页面上给人看的回答：去掉提示词回显和末尾判断行。 */
+export function visibleAskAnswer(answer: string) {
+  const cleaned = scrubAskAnswer(answer);
+  if (!cleaned) return "";
+  return answerWithoutJudgment(cleaned);
+}
+
 export function parseJudgment(answer: string): AskJudgment {
   const lines = answer.split(/\r?\n/);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
@@ -432,7 +439,7 @@ export type AnswerPiece = { text: string; href?: string };
 export function answerPieces(answer: string, githubUrl: string, branch: string): AnswerPiece[] {
   const base = githubBlobBase(githubUrl, branch);
   if (!base || !answer) return [{ text: answer }];
-  const pattern = /(?:^|[^\w./-])((?:[\w.-]+\/)+[\w.-]+\.[A-Za-z0-9]{1,8})/g;
+  const pattern = /(?:^|[^\w./\[\]-])((?:[\w.\[\]-]+\/)+[\w.\[\]-]+\.[A-Za-z0-9]{1,8})/g;
   const pieces: AnswerPiece[] = [];
   let cursor = 0;
   for (const match of answer.matchAll(pattern)) {

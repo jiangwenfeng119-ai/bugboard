@@ -1003,4 +1003,86 @@ describe("ask runner", () => {
     expect(done?.text).toContain("Hermes 回答。");
     fs.rmSync(root, { recursive: true, force: true });
   });
+
+  it("does not stream the Cursor prompt echo while the agent is still reading code", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    gitRepo(root);
+    const events: { kind?: string; text?: string }[] = [];
+    const git = (_cwd: string, args: string[]) => {
+      if (args[0] === "rev-parse" && args[1] === "HEAD") return gitOk("abc1234\n");
+      return gitOk();
+    };
+    await executeAsk(
+      {
+        ...askConfig(root),
+        bugboardUrl: "http://127.0.0.1:3080",
+        secrets: ["whsec_test"],
+        callbackSecret: "whsec_test",
+      },
+      {
+        runId: 62,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "你是这个项目的只读助手。\n<question>\n入口在哪\n</question>",
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+        agents: [{ kind: "cursor", command: "" }],
+      },
+      {
+        git,
+        post: async (_url: string, body: string) => {
+          events.push(JSON.parse(body));
+          return { status: 200, json: { skip: false } };
+        },
+        spawnAgent: () => {
+          const child = new EventEmitter() as EventEmitter & {
+            stdout: EventEmitter;
+            stderr: EventEmitter;
+            kill: (signal?: string) => void;
+          };
+          child.stdout = new EventEmitter();
+          child.stderr = new EventEmitter();
+          child.kill = () => child.emit("close", 0);
+          setImmediate(() => {
+            const lines = [
+              {
+                type: "user",
+                message: {
+                  role: "user",
+                  content: [{ type: "text", text: "你是这个项目的只读助手。\n<question>\n入口在哪\n</question>" }],
+                },
+                session_id: "8f23894c-fc08-443c-a7d5-afe8cdfb9105",
+              },
+              {
+                type: "tool_call",
+                tool_call: { readToolCall: { args: { path: "/work/src/app/page.tsx" } } },
+                timestamp_ms: 1,
+                model_call_id: "call_1",
+              },
+              {
+                type: "assistant",
+                message: { role: "assistant", content: [{ type: "text", text: "入口在侧边栏。" }] },
+                session_id: "8f23894c-fc08-443c-a7d5-afe8cdfb9105",
+                timestamp_ms: 2,
+              },
+              {
+                type: "result",
+                subtype: "success",
+                result: "入口在侧边栏。\n判断：已经有了",
+                session_id: "8f23894c-fc08-443c-a7d5-afe8cdfb9105",
+              },
+            ];
+            for (const line of lines) child.stdout.emit("data", `${JSON.stringify(line)}\n`);
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(events.some((event) => event.kind === "delta" && String(event.text || "").includes("只读助手"))).toBe(
+      false
+    );
+    expect(events.some((event) => event.kind === "delta")).toBe(false);
+    const done = events.find((event) => event.kind === "done");
+    expect(done?.text).toContain("入口在侧边栏。");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 });

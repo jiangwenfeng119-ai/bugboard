@@ -584,24 +584,6 @@ export async function executeAsk(config, payload, deps = {}) {
         prompt,
         sessionId: payload.sessionId || "",
       });
-      let pending = "";
-      let streamed = false;
-      let flushTimer = null;
-      const flush = async () => {
-        if (!pending) return;
-        const text = pending;
-        pending = "";
-        await send({ kind: "delta", text, mirrorSha });
-      };
-      const schedule = () => {
-        if (flushTimer) return;
-        const delay = streamed ? 200 : 0;
-        streamed = true;
-        flushTimer = setTimeout(() => {
-          flushTimer = null;
-          void flush();
-        }, delay);
-      };
       const launchEnv = askEnv(deps.env || process.env);
       if (candidate.kind === "hermes") launchEnv.TERMINAL_CWD = dir;
       let child;
@@ -639,8 +621,6 @@ export async function executeAsk(config, payload, deps = {}) {
           }
           if (parsed.kind === "text") {
             answer += parsed.text;
-            pending += parsed.text;
-            schedule();
           }
           if (parsed.kind === "status") void send({ kind: "status", text: parsed.text, mirrorSha });
           if (parsed.sessionId) sessionId = parsed.sessionId;
@@ -653,8 +633,6 @@ export async function executeAsk(config, payload, deps = {}) {
         finished = { code: 1, stderr: message, aborted: false };
         if (!errored) errored = message;
       }
-      if (flushTimer) clearTimeout(flushTimer);
-      await flush();
       launched = false;
       const rollback = revertIfMutated();
       lastRollback = rollback;
@@ -692,8 +670,6 @@ export async function executeAsk(config, payload, deps = {}) {
     if (finished.aborted && mode === "deep") {
       const partial = rejectPromptEcho(answer).trim();
       const usablePartial = /判断[:：]\s*(已经决定不做|已经有了|建议报障|没有把握)\s*$/m.test(partial);
-      const text = withFilingAdvice(question, usablePartial ? partial : fallbackAskAnswer(tableAnswer));
-      await send({ kind: "delta", text, mirrorSha });
       await send({ kind: "done", text: usablePartial ? partial : fallbackAskAnswer(tableAnswer), sessionId: usablePartial ? sessionId : "", mirrorSha });
       return { sha: mirrorSha, fallback: true, rollback: rollback.reverted };
     }
