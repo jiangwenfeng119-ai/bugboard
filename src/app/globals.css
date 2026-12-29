@@ -827,6 +827,28 @@ body.bb-modal-open {
   text-decoration: underline;
 }
 
+.bb-doc-preview-btn {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.bb-doc-preview-btn:hover {
+  text-decoration: underline;
+}
+
+.bb-doc-zip {
+  margin: 0.4rem 0 0.7rem;
+  padding-left: 1.1rem;
+  color: var(--ink);
+}
+
 .bb-doc-list .bb-btn {
   margin-left: auto;
   padding: 0.2rem 0.45rem;

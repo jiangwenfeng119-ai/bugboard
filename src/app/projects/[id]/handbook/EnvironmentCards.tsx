@@ -10,8 +10,8 @@ import {
   type ProjectEnvironment,
 } from "@/lib/project-environments-shared";
 import { profileField, profileHref, type ProjectProfile } from "@/lib/project-profile";
-import { isAskReadableDocument } from "@/lib/document-text-shared";
 import type { ProjectDocument } from "@/lib/project-documents";
+import { DocumentPreviewList } from "./DocumentPreviewList";
 
 const KIND_OPTIONS: EnvironmentKind[] = ["dev", "test", "prod", "other"];
 
@@ -339,22 +339,7 @@ export function EnvironmentCards({
               ) : null}
             </dl>
           ) : null}
-          {documents.length > 0 ? (
-            <ul className="bb-doc-list">
-              {documents.map((doc) => (
-                <li key={doc.id}>
-                  <a
-                    href={`/api/projects/${projectId}/documents/${doc.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {doc.kind === "design" ? "设计稿" : "需求文档"} · {doc.filename}
-                    {isAskReadableDocument(doc.filename) ? " · 问答可读" : " · 问答读不到正文"}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          {documents.length > 0 ? <DocumentPreviewList projectId={projectId} documents={documents} /> : null}
         </div>
       ) : null}
     </section>

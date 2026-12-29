@@ -173,10 +173,10 @@ describe("product center p2", () => {
       computeProductFreshness({
         project: { id: project.id, github_url: "" },
         usage: "",
-        documents: [{ filename: "scan.zip" } as never],
+        documents: [{ filename: "scan.png" } as never],
         codeGraph: null,
       })
-    ).toContain("上传的文档里没有 .md、.txt、.docx、.pdf 或 .xlsx，问答读不到它们的正文。");
+    ).toContain("上传的文档里没有 .md、.txt、.docx、.pdf、.xlsx 或 .zip，问答读不到它们的正文。");
   });
 
   it("reads uploaded pdf into the ask document excerpt", async () => {

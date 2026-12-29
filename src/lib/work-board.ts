@@ -1,7 +1,8 @@
 import { getDb } from "./db";
 import { getHandbook } from "./handbook";
 import type { HandbookDecision } from "./handbook-text";
-import { bugWaitingLabel, getProject } from "./services";
+import { bugWaitingLabel, closeoutNotesForBugs, getProject } from "./services";
+import { explainAskFailure } from "./ask-core";
 import { shanghaiDateKey } from "./time";
 import type { ActorType, BugStatus, Identity } from "./types";
 
@@ -99,6 +100,7 @@ export type WorkBug = {
   status: BugStatus;
   reporter_label: string;
   waiting_label?: string;
+  close_note?: string;
   created_at: string;
   updated_at: string;
 };
@@ -149,6 +151,13 @@ export function loadProjectWork(identity: Identity, projectId: number) {
       reporter_id: row.reporter_id,
       reporter_label: row.reporter_label,
     });
+  }
+  const notes = closeoutNotesForBugs(
+    rows.filter((row) => row.status === "awaiting_confirm").map((row) => row.id)
+  );
+  for (const row of rows) {
+    const note = notes.get(row.id);
+    if (note) row.close_note = note;
   }
   const lanes = splitWorkBugs(rows);
   const invalid = splitInvalidByAge(lanes.invalid);
@@ -224,7 +233,7 @@ export function loadProjectWork(identity: Identity, projectId: number) {
       const detail =
         row.status === "reverted"
           ? "这次试图改代码，已经撤回"
-          : plainAskExcerpt(row.error || "") || (row.status === "streaming" ? "还停在生成中" : "没答上");
+          : explainAskFailure(row.error || "") || (row.status === "streaming" ? "还停在生成中" : "没答上");
       return [{ question: row.question, detail, created_at: row.created_at }];
     }),
     captures,

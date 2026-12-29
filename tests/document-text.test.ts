@@ -1,10 +1,29 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
 import zlib from "zlib";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { extractPdf } from "../mcp/pdf";
 import { extractXlsx } from "../mcp/xlsx";
 import { extractDocumentText } from "../src/lib/document-text";
 import { refreshStoredProductCopy } from "../src/lib/product-copy";
 import { samplePdf } from "./pdf-fixture";
+
+const tmpRoot = path.join(os.tmpdir(), `bugboard-doctext-${process.pid}`);
+
+beforeEach(() => {
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+  fs.mkdirSync(tmpRoot, { recursive: true });
+  process.env.DATA_DIR = tmpRoot;
+  process.env.DB_PATH = path.join(tmpRoot, "db", "test.sqlite");
+  process.env.UPLOADS_DIR = path.join(tmpRoot, "uploads");
+});
+
+afterEach(async () => {
+  const { resetDbForTests } = await import("../src/lib/db");
+  resetDbForTests();
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+});
 
 function zip(entries: { name: string; data: Buffer }[]): Buffer {
   const locals: Buffer[] = [];

@@ -96,6 +96,16 @@ export function NewBugPanel({
       setPriority("p2");
       setStepId(parsed.stepId);
       setOpen(true);
+      if (parsed.imageUrl) {
+        void fetch(parsed.imageUrl)
+          .then(async (res) => {
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const file = new File([blob], "对照截图.png", { type: blob.type || "image/png" });
+            setFiles((prev) => appendPending(prev, [file]).next);
+          })
+          .catch(() => undefined);
+      }
     } catch {
       // 坏掉的预填直接丢掉，仍从空白新建报障开始。
     }

@@ -797,9 +797,18 @@ export function isTransientAskFailure(text) {
 
 export function explainAskFailure(text) {
   const raw = String(text || "").trim();
-  if (!raw) return "这次没有得到回答，可以先写报障，或稍后再问一次。";
-  if (isTransientAskFailure(raw)) {
-    return "代码机或模型暂时连不上，请稍后再问一次；也可以先直接写报障。";
+  if (!raw) return "这次没有得到回答。可以按原问题再问一次，或先写报障。";
+  if (/回调地址无效|叫醒地址/.test(raw)) {
+    return "叫醒地址回不来，代码机答完后这边没收到结果。请管理员核对回调地址，或按原问题再问一次。也可以先直接写报障。";
+  }
+  if (/回答超时|ETIMEDOUT|TimeoutError|Headers Timeout|PING timed out|timed out/i.test(raw)) {
+    return "这次问答超时了。可以按原问题再问一次，或先直接写报障。";
+  }
+  if (raw === "fetch failed" || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|\bnetwork\b/i.test(raw)) {
+    return "代码机暂时连不上。可以按原问题再问一次，或先直接写报障。";
+  }
+  if (isTransientAskFailure(raw) || /代码机暂时不在/.test(raw)) {
+    return "代码机或模型暂时不可用。可以按原问题再问一次，或先直接写报障。";
   }
   return raw;
 }

@@ -9,6 +9,7 @@ export type TestBugPrefill = {
   title: string;
   body: string;
   priority: "p2";
+  imageUrl?: string;
 };
 
 export function surfaceLabel(surface: TestSurface) {

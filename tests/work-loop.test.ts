@@ -90,6 +90,20 @@ describe("work loop", () => {
     expect(services.listInbox(qa).total).toBe(1);
   });
 
+  it("keeps a week-old invalid ticket in its own close group", async () => {
+    const { services, admin, qa, project } = await setup();
+    const bug = services.createBug(qa, { projectId: project.id, title: "这不是故障" });
+    services.transitionBug(admin, bug.id, "mark_invalid", "按现在的做法这样就对");
+    const { getDb } = await import("../src/lib/db");
+    getDb()
+      .prepare("UPDATE bugs SET updated_at = ? WHERE id = ?")
+      .run("2026-12-01T00:00:00.000Z", bug.id);
+    const close = services.listCloseInbox(qa);
+    expect(close.fresh.total).toBe(0);
+    expect(close.stale.total).toBe(1);
+    expect(close.stale.groups[0]?.items[0]?.detail).toContain("按现在的做法这样就对");
+  });
+
   it("keeps confirmed fixes out of 现在怎么用 and lists them dynamically", async () => {
     const { services, admin, qa, project } = await setup();
     const handbook = await import("../src/lib/handbook");

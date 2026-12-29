@@ -186,6 +186,7 @@ function BugRow({ bug }: { bug: WorkBug }) {
             <HoverTip text={bug.title}>{bug.title}</HoverTip>
           </span>
           {waitingOn(bug) ? <span className="bb-work-answer">{waitingOn(bug)}</span> : null}
+          {bug.close_note ? <span className="bb-work-answer">{bug.close_note}</span> : null}
         </span>
         <span className="bb-work-reporter">
           <HoverTip text={bug.reporter_label}>{bug.reporter_label}</HoverTip>

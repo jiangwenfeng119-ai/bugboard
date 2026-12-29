@@ -2414,7 +2414,7 @@ export function listCloseInbox(identity: Identity): { fresh: Inbox; stale: Inbox
     seen.add(row.id);
     rows.push(row);
   }
-  const notes = retestExcerpts(rows.filter((row) => row.status === "awaiting_confirm").map((row) => row.id));
+  const notes = closeInboxNotes(rows);
   const now = Date.now();
   const fresh: InboxRow[] = [];
   const stale: InboxRow[] = [];
@@ -2525,10 +2525,42 @@ function retestExcerpts(bugIds: number[]) {
       : submitted
         ? markdownSection(submitted.note, "请这样重测")
         : "";
-    const line = text.replace(/\s+/g, " ").trim().slice(0, 80);
+    const line = text.replace(/\s+/g, " ").trim().slice(0, 160);
     if (line) notes.set(bugId, line);
   }
   return notes;
+}
+
+function closeInboxNotes(rows: InboxRow[]) {
+  const notes = retestExcerpts(rows.filter((row) => row.status === "awaiting_confirm").map((row) => row.id));
+  const extraIds = rows
+    .filter((row) => row.status === "invalid" || row.status === "needs_info")
+    .map((row) => row.id);
+  if (extraIds.length === 0) return notes;
+  const marks = extraIds.map(() => "?").join(",");
+  const events = getDb()
+    .prepare(
+      `SELECT bug_id, to_status, note
+       FROM bug_status_events
+       WHERE bug_id IN (${marks})
+         AND to_status IN ('invalid', 'needs_info')
+         AND note IS NOT NULL AND trim(note) != ''
+       ORDER BY id DESC`
+    )
+    .all(...extraIds) as { bug_id: number; to_status: string; note: string }[];
+  const seen = new Set<number>();
+  for (const event of events) {
+    if (seen.has(event.bug_id) || notes.has(event.bug_id)) continue;
+    const line = event.note.replace(/\s+/g, " ").trim().slice(0, 160);
+    if (!line) continue;
+    seen.add(event.bug_id);
+    notes.set(event.bug_id, line);
+  }
+  return notes;
+}
+
+export function closeoutNotesForBugs(bugIds: number[]) {
+  return retestExcerpts(bugIds);
 }
 
 /** Top-bar bell: same as 待我处理, but never includes 待发布 (release agent handles those). */

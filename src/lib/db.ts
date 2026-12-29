@@ -301,6 +301,12 @@ CREATE TABLE IF NOT EXISTS project_knowledge (
 );
 CREATE INDEX IF NOT EXISTS idx_project_knowledge_project
   ON project_knowledge(project_id, category, id);
+CREATE TABLE IF NOT EXISTS document_extract_cache (
+  content_hash TEXT PRIMARY KEY,
+  filename TEXT NOT NULL,
+  text TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 ${PROJECT_CHANGES_SCHEMA}
 `;
 
@@ -349,6 +355,14 @@ function migrateSchema(db: Database.Database) {
   ensureAccountRoles(db);
   ensureBugClientRequest(db);
   ensureProductCenterSchema(db);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS document_extract_cache (
+      content_hash TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      text TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
 }
 
 const ENV_NAMES: Record<"dev" | "test" | "prod", string> = {

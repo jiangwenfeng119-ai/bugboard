@@ -87,7 +87,7 @@ export function TestHandbookBoard({
     });
     sessionStorage.setItem(
       TEST_BUG_PREFILL_KEY,
-      JSON.stringify({ ...prefill, stepId: step.id })
+      JSON.stringify({ ...prefill, stepId: step.id, imageUrl: step.imageUrl || undefined })
     );
     router.push(`/projects/${projectId}/bugs`);
   }

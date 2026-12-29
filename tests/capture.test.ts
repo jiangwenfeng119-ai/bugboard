@@ -206,6 +206,7 @@ describe("capture sessions", () => {
     const committed = await captures.commitCaptureSession(qa, session.id, updates);
     expect(committed.bugs).toHaveLength(1);
     expect(committed.bugs[0].quote).toContain("优惠券");
+    expect(committed.bugs[0].body).toContain("优惠券");
     expect(services.getAttachments("bug", committed.bugs[0].id)).toHaveLength(1);
     expect(committed.session.status).toBe("done");
     await expect(captures.commitCaptureSession(qa, session.id)).rejects.toThrow(/已经整理完/);

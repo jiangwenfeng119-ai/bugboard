@@ -88,7 +88,7 @@
    - **P3**：不挡使用，偏界面、文案、交互。
 4. 需要的话再加附件，然后提交。提交后会打开这张单的详情。
 
-附件可以拖进来、从剪贴板粘贴图片，也可以用麦克风录音。新建时可以圈一张图并说一句，或录一段走查：走查会先拆成草稿，看完才变成多张报障。网页和 REST 上传单文件不超过 50MB，一张单最多 20 个。支持 png、jpg、jpeg、gif、webp、mp4、webm、mov、pdf、docx、xlsx、txt、md、zip，以及 mp3、wav、ogg、m4a。MCP 的 `stage_attachment` 单独限制为 8MB。配了 `ASR_BASE_URL` 和 `ASR_API_KEY` 时，录音可以走服务端转写；缺任何一个时，转写接口返回 `available: false`，不去调外部服务。
+附件可以拖进来、从剪贴板粘贴图片，也可以用麦克风录音。新建时可以圈一张图并说一句，或录一段走查：走查会先拆成草稿，看完才变成多张报障。网页和 REST 上传单文件不超过 50MB，一张单最多 20 个。支持 png、jpg、jpeg、gif、webp、mp4、webm、mov、pdf、docx、xlsx、txt、md、zip，以及 mp3、wav、ogg、m4a。MCP 的 `stage_attachment` 单独限制为 8MB。配了 `ASR_BASE_URL` 和 `ASR_API_KEY` 时，录音可以走服务端转写；缺任何一个时，转写接口返回 `available: false`，不去调外部服务。配了 `VISION_BASE_URL` 和 `VISION_API_KEY` 时，没有文字层的 PDF 会尝试识字；缺任何一个时标明读不到，不去调外部服务。
 
 一条报障只写一个现象。这是现有功能坏了，不是要一个现在没有的能力。要一个现在没有的能力时，修复侧应走 **请产品经理确认**，不要标成不属实。标题、正文或附件里写已经和产品经理确认，以及报障人就是项目资料里的产品经理，都不算已经决定。产品经理要在系统里点 **可以做** 或 **不做**。现象不存在、没用对或配置问题，才标不属实。
 
@@ -201,7 +201,7 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 3. 发布成功且该项目仍开着「发布后推进」时，单才进入待确认。测试 Agent 只验收待确认：通过就 `confirm_fix`，还有问题就 `reject_fix`。待发布还没上线，不要确认或打回。
 4. 材料只在报障人手里时，修复 Agent 用 `request_info`；原报障人补上后用 `provide_info`，单回到待处理。要新能力又没有提交时的确认，用 `request_product`，不要 `mark_invalid`。
 
-`create_bug` 可以带上 `stage_attachment` 返回的 `attachmentIds`，以及原话、步骤和圈选。Agent 读单时，docx / pdf / xlsx / txt 正文和图片会随 `get_bug` 返回。
+`create_bug` 可以带上 `stage_attachment` 返回的 `attachmentIds`，以及原话、步骤和圈选。Agent 读单时，docx / pdf / xlsx / txt / zip 正文和图片会随 `get_bug` 返回。zip 会列出包内文件，并抽取其中可读的文档。
 
 ### 提交后分派给 Agent
 
@@ -290,6 +290,8 @@ docker compose up --build -d
 | `TZ` | 容器 | compose 与镜像设为 `Asia/Shanghai`。报障编号和页面上的时间不读这个变量，代码里固定加 8 小时 |
 | `ASR_BASE_URL` / `ASR_API_KEY` | Web 进程 | 可选。两个都有才启用转写，请求 `$ASR_BASE_URL/audio/transcriptions`。缺一则只存录音 |
 | `ASR_MODEL` | Web 进程 | 可选。转写模型名，默认 `whisper-1` |
+| `VISION_BASE_URL` / `VISION_API_KEY` | Web 进程 | 可选。两个都有才对没有文字层的 PDF 识字，请求 `$VISION_BASE_URL/chat/completions`。缺一则标明读不到 |
+| `VISION_MODEL` | Web 进程 | 可选。识字模型名，默认 `gpt-4o-mini` |
 | `BUGBOARD_AGENT_FILES` | 本机 MCP | 可选。`get_bug` 把附件落到这个目录再抽正文。未设置时用仓库下 `data/agent-files` |
 | `BUGBOARD_BASE_URL` / `BUGBOARD_API_KEY` | 本机 MCP | `mcp/server.ts` 调用 REST 用。`BUGBOARD_BASE_URL` 默认 `http://127.0.0.1:3000` |
 | `BUGBOARD_QA_KEY` / `BUGBOARD_FIXER_KEY` / `BUGBOARD_PROJECT_ID` | `npm run mcp:smoke` | 冒烟脚本用。可写在 `.env.mcp.local`。项目 ID 缺省是 `3` |

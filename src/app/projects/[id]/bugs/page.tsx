@@ -3,12 +3,21 @@ import { requireUser } from "@/lib/session-guard";
 import { hasPermission } from "@/lib/permissions";
 import { bugListQuery } from "@/lib/bug-list-query";
 import { parseDraftId } from "@/lib/new-bug-draft-href";
-import { BUG_SORT_KEYS, getProject, listBugs, listProjectReporters, resolveBugSort, type BugSortKey } from "@/lib/services";
+import {
+  BUG_SORT_KEYS,
+  bugWaitingLabel,
+  getProject,
+  listBugs,
+  listProjectReporters,
+  resolveBugSort,
+  type BugSortKey,
+} from "@/lib/services";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PriorityMark } from "@/components/PriorityMark";
 import { EmptyState } from "@/components/EmptyState";
 import type { BugStatus, Priority } from "@/lib/types";
 import { formatDateTime, formatDateTimeShort } from "@/lib/time";
+import { waitingOn } from "@/lib/work-board";
 import { BugFilters } from "./BugFilters";
 import { DeleteBugButton } from "./DeleteBugButton";
 import { NewBugPanel } from "./NewBugPanel";
@@ -272,6 +281,12 @@ export default async function BugsPage({
                 const createdShort = formatDateTimeShort(b.created_at);
                 const updatedFull = formatDateTime(b.updated_at);
                 const updatedShort = formatDateTimeShort(b.updated_at);
+                const waiting = waitingOn({
+                  status: b.status,
+                  reporter_label: b.reporter_label,
+                  waiting_label: bugWaitingLabel(b),
+                  updated_at: b.updated_at,
+                });
                 return (
                   <tr key={b.id}>
                     <td className="bb-nowrap">
@@ -291,6 +306,7 @@ export default async function BugsPage({
                     </td>
                     <td>
                       <StatusBadge status={b.status} />
+                      {waiting ? <p className="bb-muted">{waiting}</p> : null}
                     </td>
                     <td className="bb-nowrap">
                       {b.product_review_label ? (

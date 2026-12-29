@@ -45,7 +45,7 @@ export function computeProductFreshness(input: {
   }
 
   if (input.documents.length > 0 && !input.documents.some((doc) => isAskReadableDocument(doc.filename))) {
-    notes.push("上传的文档里没有 .md、.txt、.docx、.pdf 或 .xlsx，问答读不到它们的正文。");
+    notes.push("上传的文档里没有 .md、.txt、.docx、.pdf、.xlsx 或 .zip，问答读不到它们的正文。");
   }
 
   if (input.usage.length >= HANDBOOK_USAGE_MAX * 0.9) {

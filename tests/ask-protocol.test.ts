@@ -140,9 +140,10 @@ describe("ask protocol", () => {
     expect(isTransientAskFailure("RetriableError: [unavailable] PING timed out")).toBe(true);
     expect(isTransientAskFailure("RetriableError: Connection stalled")).toBe(true);
     expect(isTransientAskFailure("接口失败时返回 HTTP 503，页面提示稍后重试。\n判断：已经有了")).toBe(false);
-    expect(explainAskFailure("fetch failed")).toMatch(/稍后再问一次/);
-    expect(explainAskFailure("Error: [unavailable] read ETIMEDOUT")).toMatch(/先直接写报障/);
+    expect(explainAskFailure("fetch failed")).toMatch(/代码机暂时连不上/);
+    expect(explainAskFailure("Error: [unavailable] read ETIMEDOUT")).toMatch(/超时/);
     expect(explainAskFailure("Error: RetriableError: [unavailable] HTTP 503")).toMatch(/先直接写报障/);
+    expect(explainAskFailure("回调地址无效")).toMatch(/叫醒地址回不来/);
     expect(explainAskFailure("项目缩写无效")).toBe("项目缩写无效");
     const env = askEnv({ PATH: "/usr/bin:/bin", HOME: "/Users/demo", BUGBOARD_X: "1" });
     expect(env.BUGBOARD_X).toBeUndefined();

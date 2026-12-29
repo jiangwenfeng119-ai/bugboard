@@ -33,7 +33,7 @@ import type { Identity } from "./types";
 import { codeGraphExcerpt } from "./code-graph-store";
 import { listConfirmedPractices } from "./confirmed-practices";
 import { listReleasedPractices } from "./released-practices";
-import { canExtractDocument, extractDocumentText } from "./document-text";
+import { canExtractDocument, readDocumentText } from "./document-text";
 import { listEnvironments } from "./project-environments";
 import { knowledgeLiteByProject } from "./project-knowledge";
 import { absoluteAttachmentPath } from "./uploads";
@@ -525,7 +525,8 @@ export async function projectDocumentExcerpt(projectId: number) {
     try {
       const pathName = absoluteAttachmentPath(row.storage_path);
       if (!canExtractDocument(row.filename, row.mime)) continue;
-      const text = await extractDocumentText(row.filename, fs.readFileSync(pathName));
+      const read = await readDocumentText(row.filename, fs.readFileSync(pathName));
+      const text = read.text || read.unreadReason;
       if (text) files.push({ filename: row.filename, text });
     } catch {
       continue;

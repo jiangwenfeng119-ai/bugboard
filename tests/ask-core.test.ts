@@ -366,23 +366,24 @@ describe("ask core", () => {
       })
     ).toBe("http://127.0.0.1:3080/api/ask/callback");
     expect(wakeFailureText('{"error":"回调地址无效"}')).toBe("回调地址无效");
-    expect(explainAskFailure("fetch failed")).toMatch(/稍后再问一次/);
+    expect(explainAskFailure("fetch failed")).toMatch(/代码机暂时连不上/);
+    expect(explainAskFailure("回调地址无效")).toMatch(/叫醒地址回不来/);
     const failed = applyAskCallback(emptyAskView(), {
       seq: 1,
       kind: "failed",
       text: "Error: [unavailable] read ETIMEDOUT",
     });
-    expect(failed.error).toMatch(/代码机或模型暂时连不上/);
+    expect(failed.error).toMatch(/超时/);
     expect(failed.error).not.toMatch(/ETIMEDOUT/);
     expect(explainAskFailure("Error: RetriableError: [unavailable] HTTP 503")).toMatch(
-      /代码机或模型暂时连不上/
+      /代码机或模型暂时不可用/
     );
     const failed503 = applyAskCallback(emptyAskView(), {
       seq: 1,
       kind: "failed",
       text: "Error: RetriableError: [unavailable] HTTP 503",
     });
-    expect(failed503.error).toMatch(/代码机或模型暂时连不上/);
+    expect(failed503.error).toMatch(/代码机或模型暂时不可用/);
     expect(failed503.error).not.toMatch(/Retriable|503/);
   });
 

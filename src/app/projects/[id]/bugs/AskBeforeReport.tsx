@@ -554,6 +554,7 @@ export function AskBeforeReport({
                   onSaveKnowledge={() => startSaveKnowledge(turn)}
                   onStop={() => void stop(turn)}
                   onRefresh={() => void ask(turn.question, true)}
+                  onRetry={() => void ask(turn.question, true)}
                 />
               );
             }
@@ -575,6 +576,18 @@ export function AskBeforeReport({
                   </div>
                 ) : null}
                 {turn.error ? <p className="bb-error">{explainAskFailure(turn.error)}</p> : null}
+                {turn.status === "failed" || turn.status === "reverted" ? (
+                  <div className="bb-ask-actions">
+                    <button
+                      type="button"
+                      className="bb-btn bb-btn-secondary"
+                      disabled={sending || streaming}
+                      onClick={() => void ask(turn.question, true)}
+                    >
+                      再问一次
+                    </button>
+                  </div>
+                ) : null}
               </details>
             );
           })}
@@ -586,6 +599,16 @@ export function AskBeforeReport({
           <button type="button" className="bb-btn bb-btn-secondary" onClick={continueAsk} disabled={sending}>
             {askContinueLabel()}
           </button>
+          {turns[turns.length - 1]?.status === "failed" || turns[turns.length - 1]?.status === "reverted" ? (
+            <button
+              type="button"
+              className="bb-btn"
+              disabled={sending}
+              onClick={() => void ask(turns[turns.length - 1].question, true)}
+            >
+              再问一次
+            </button>
+          ) : null}
           {latestDone && onFill && askOffersFiling(latestDone.judgment) ? (
             <button type="button" className="bb-btn" onClick={() => fill(latestDone)} disabled={sending}>
               {askFillLabel(latestDone.judgment)}
@@ -841,6 +864,7 @@ function AskTurn({
   onSaveKnowledge,
   onStop,
   onRefresh,
+  onRetry,
 }: {
   turn: AskRun;
   repoUrl: string;
@@ -850,6 +874,7 @@ function AskTurn({
   onSaveKnowledge: () => void;
   onStop: () => void;
   onRefresh: () => void;
+  onRetry: () => void;
 }) {
   const label = judgmentLabel(turn.judgment);
   return (
@@ -874,6 +899,13 @@ function AskTurn({
         </p>
       ) : null}
       {turn.error ? <p className="bb-error">{explainAskFailure(turn.error)}</p> : null}
+      {turn.status === "failed" || turn.status === "reverted" ? (
+        <div className="bb-ask-actions">
+          <button type="button" className="bb-btn" onClick={onRetry}>
+            再问一次
+          </button>
+        </div>
+      ) : null}
       {turn.status === "streaming" ? (
         <div className="bb-ask-actions">
           <button type="button" className="bb-btn bb-btn-ghost" onClick={onStop}>

@@ -57,7 +57,8 @@ import {
   parseBugReturnSource,
 } from "@/lib/bug-return";
 import { absoluteAttachmentPath } from "@/lib/uploads";
-import { extractDocumentText } from "@/lib/document-text";
+import { readDocumentText } from "@/lib/document-text";
+import { PREVIEW_CHARS } from "@/lib/document-text-shared";
 import type { AttachmentRow, BugRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -94,13 +95,12 @@ function attachmentLabel(file: { filename: string; mime: string }, kind: MediaKi
   return "下载附件";
 }
 
-const PREVIEW_CHARS = 4000;
-
 async function attachmentPreview(file: AttachmentRow) {
   if (file.size > 2_000_000) return null;
   try {
     const buf = fs.readFileSync(absoluteAttachmentPath(file.storage_path));
-    const trimmed = await extractDocumentText(file.filename, buf);
+    const read = await readDocumentText(file.filename, buf);
+    const trimmed = read.text || read.unreadReason;
     if (!trimmed) return null;
     return {
       text: trimmed.slice(0, PREVIEW_CHARS),

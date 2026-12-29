@@ -93,6 +93,7 @@ API Key 只有 `user` 和 `admin`。用户级必须至少绑定一个项目。�
 | `DELETE` | `/api/projects/[id]/logo` | 账号管理员 | 移除 logo |
 | `POST` | `/api/projects/[id]/documents` | 账号管理员 | 上传设计稿或需求文档。表单字段 `kind` 为 `design` 或 `docs`。每种最多 20 个 |
 | `GET` | `/api/projects/[id]/documents/[docId]` | 能看该项目的人 | 下载一份资料附件 |
+| `GET` | `/api/projects/[id]/documents/[docId]/excerpt` | 能看该项目的人 | 就地预览用的摘录：`filename`、`text`（最多 4000 字）、`truncated`、`unreadReason`、`zipFiles`、`download` |
 | `DELETE` | `/api/projects/[id]/documents/[docId]` | 账号管理员 | 删除一份资料附件 |
 | `GET` | `/api/projects/[id]/widget` | 账号管理员 | 取或创建嵌入式上报 token，以及片段 |
 | `POST` | `/api/projects/[id]/widget` | 账号管理员 | 轮换 token。新 token 的归属用户是当前登录的管理员 |

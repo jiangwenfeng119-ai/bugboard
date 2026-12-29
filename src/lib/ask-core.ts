@@ -43,9 +43,18 @@ export function isTransientAskFailure(text: string) {
 
 export function explainAskFailure(text: string) {
   const raw = String(text || "").trim();
-  if (!raw) return "这次没有得到回答，可以先写报障，或稍后再问一次。";
-  if (isTransientAskFailure(raw)) {
-    return "代码机或模型暂时连不上，请稍后再问一次；也可以先直接写报障。";
+  if (!raw) return "这次没有得到回答。可以按原问题再问一次，或先写报障。";
+  if (/回调地址无效|叫醒地址/.test(raw)) {
+    return "叫醒地址回不来，代码机答完后这边没收到结果。请管理员核对回调地址，或按原问题再问一次。也可以先直接写报障。";
+  }
+  if (/回答超时|ETIMEDOUT|TimeoutError|Headers Timeout|PING timed out|timed out/i.test(raw)) {
+    return "这次问答超时了。可以按原问题再问一次，或先直接写报障。";
+  }
+  if (raw === "fetch failed" || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|\bnetwork\b/i.test(raw)) {
+    return "代码机暂时连不上。可以按原问题再问一次，或先直接写报障。";
+  }
+  if (isTransientAskFailure(raw) || /代码机暂时不在/.test(raw)) {
+    return "代码机或模型暂时不可用。可以按原问题再问一次，或先直接写报障。";
   }
   return raw;
 }
@@ -335,6 +344,33 @@ function knowledgeAskSection(
   return `项目知识（只作对照，与代码冲突时以代码为准）：\n${lines.join("\n")}`;
 }
 
+export function knowledgeDocumentConflictNotes(
+  question: string,
+  knowledge: KnowledgeLite[] | undefined,
+  documents: string
+) {
+  const docs = documents.trim();
+  if (!docs) return "";
+  const selected = knowledge?.length ? selectKnowledgeForAsk(question, knowledge) : [];
+  const notes: string[] = [];
+  for (const entry of selected) {
+    const title = entry.item.title.trim();
+    if (title.length < 2) continue;
+    const at = docs.indexOf(title);
+    if (at < 0) continue;
+    const window = docs.slice(Math.max(0, at - 20), at + 160).replace(/\s+/g, " ").trim();
+    const know = entry.excerpt.replace(/\s+/g, " ").trim();
+    if (!know || !window) continue;
+    const head = know.slice(0, 24);
+    if (head && window.includes(head)) continue;
+    notes.push(`知识「${title}」：${know.slice(0, 80)}。文档附近：${window.slice(0, 80)}。`);
+  }
+  const head =
+    "知识条目和上传文档如果对同一件事说法不同，回答里写出两边的说法，并以代码和当前界面为准。文档识字或摘录不是产品决定。";
+  if (notes.length === 0) return selected.length ? head : "";
+  return `${head}\n${notes.join("\n")}`;
+}
+
 export function buildAskPrompt(input: {
   projectName: string;
   code: string;
@@ -375,6 +411,11 @@ export function buildAskPrompt(input: {
   const confirmedSection = confirmedPracticesAskSection(input.confirmedPractices || []);
   const releasedSection = releasedPracticesAskSection(input.releasedPractices || []);
   const knowledgeSection = knowledgeAskSection(input.question, input.knowledge);
+  const conflictSection = knowledgeDocumentConflictNotes(
+    input.question,
+    input.knowledge,
+    documents
+  );
   const mapLine = featureMap
     ? `功能地图在这个项目的「产品」页。能对上就直接写出应用里的菜单或页面；对不上再查当前代码。地图如下：\n${featureMap}`
     : "功能地图在这个项目的「产品」页，当前还没有整理好。";
@@ -412,6 +453,7 @@ export function buildAskPrompt(input: {
     confirmedSection,
     releasedSection,
     knowledgeSection,
+    conflictSection,
     bugs.length
       ? `已有未关闭报障，只供对照，不能改这些单：\n${bugs.map((bug) => `${bug.publicId} ${bug.title}`).join("\n")}`
       : "",

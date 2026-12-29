@@ -2,7 +2,7 @@ import fs from "fs";
 import { getHandbook } from "./handbook";
 import type { HandbookDecision } from "./handbook-text";
 import { computeProductFreshness } from "./product-freshness";
-import { canExtractDocument, extractDocumentText } from "./document-text";
+import { canExtractDocument, readDocumentText } from "./document-text";
 import { listProjectDocuments, type ProjectDocument } from "./project-documents";
 import { absoluteAttachmentPath } from "./uploads";
 import { profileFromRow, type ProjectProfile } from "./project-profile";
@@ -261,10 +261,11 @@ export async function searchProduct(identity: Identity, projectId: number, raw: 
     let text = "";
     if (canExtractDocument(row.filename, row.mime)) {
       try {
-        text = await extractDocumentText(
+        const read = await readDocumentText(
           row.filename,
           fs.readFileSync(absoluteAttachmentPath(row.storage_path))
         );
+        text = read.text || read.unreadReason;
       } catch {
         text = "";
       }

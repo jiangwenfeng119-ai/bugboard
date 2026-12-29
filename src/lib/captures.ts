@@ -6,7 +6,7 @@ import { readBehavior, wakeSourceFor, wakesOnCreate } from "./behavior";
 import { scheduleAgentWake } from "./dispatch";
 import { getDb, nowIso } from "./db";
 import { parseBugEvidence } from "./evidence";
-import { BUG_TITLE_MAX } from "./limits";
+import { BUG_BODY_MAX, BUG_TITLE_MAX } from "./limits";
 import { uploadsRoot } from "./paths";
 import { canAccessProject } from "./permissions";
 import type { Stroke } from "./strokes";
@@ -602,6 +602,24 @@ function moveMergedFrames(db: ReturnType<typeof getDb>, drafts: DraftRow[], upda
   }
 }
 
+export function captureDraftBugBody(draft: { body: string; quote: string; steps_json: string }) {
+  const body = (draft.body || "").trim();
+  const quote = (draft.quote || "").trim();
+  let steps: string[] = [];
+  try {
+    steps = (JSON.parse(draft.steps_json) as string[]).map((step) => String(step || "").trim()).filter(Boolean);
+  } catch {
+    steps = [];
+  }
+  const parts: string[] = [];
+  if (body) parts.push(body);
+  if (quote && !body.includes(quote)) parts.push(`## 原话\n${quote}`);
+  if (steps.length && steps.some((step) => !body.includes(step))) {
+    parts.push(`## 步骤\n${steps.map((step, index) => `${index + 1}. ${step}`).join("\n")}`);
+  }
+  return parts.join("\n\n").slice(0, BUG_BODY_MAX) || quote || body;
+}
+
 export async function commitCaptureSession(
   identity: Identity,
   sessionId: number,
@@ -641,7 +659,7 @@ export async function commitCaptureSession(
         {
           projectId: row.project_id,
           title: draft.title,
-          body: draft.body,
+          body: captureDraftBugBody(draft),
           priority: intake.intakePriority,
           wakeSource: "capture",
           evidence: {
