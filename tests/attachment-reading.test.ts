@@ -173,6 +173,46 @@ describe("enrichBugDetail", () => {
     expect(detail.attachments[0].text).toContain("Need lives in the PDF");
   });
 
+  it("marks unreadable xlsx and zip attachments so the agent stops on them", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-att-unread-"));
+    const emptyXlsx = zip([{ name: "xl/workbook.xml", data: Buffer.from("<workbook/>") }]);
+    const brokenZip = Buffer.from("not-a-zip");
+    const { detail } = await enrichBugDetail(
+      {
+        bug: { id: 12, body: "具体请查看附件" },
+        attachments: [
+          {
+            id: 21,
+            filename: "空表.xlsx",
+            mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            size: emptyXlsx.length,
+          },
+          {
+            id: 22,
+            filename: "坏包.zip",
+            mime: "application/zip",
+            size: brokenZip.length,
+          },
+        ],
+        events: [],
+      },
+      {
+        root,
+        download: async (id) => {
+          if (id === 21) return emptyXlsx;
+          if (id === 22) return brokenZip;
+          throw new Error(`unexpected ${id}`);
+        },
+      }
+    );
+    expect(detail.attachments[0].text).toBeNull();
+    expect(detail.attachments[0].readError).toBe("这份文件读不到正文。");
+    expect(detail.attachments[1].text).toBeNull();
+    expect(detail.attachments[1].readError).toBe("这份文件读不到正文。");
+    expect(detail.reading).toContain("空表.xlsx");
+    expect(detail.reading).toContain("坏包.zip");
+  });
+
   it("keeps the bug readable when an attachment cannot be downloaded", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-att-"));
     const { detail } = await enrichBugDetail(

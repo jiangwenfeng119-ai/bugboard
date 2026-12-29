@@ -129,14 +129,14 @@ async function prepareOne(
       prepared.text = clipped.text;
       prepared.textTruncated = clipped.textTruncated;
     } else if (ext === ".pdf" || ext === ".xlsx" || ext === ".zip") {
-      const { extractDocumentText } = await import("../src/lib/document-text");
-      const extracted = await extractDocumentText(att.filename, buf);
-      if (extracted.trim()) {
-        const clipped = clip(extracted);
+      const { readDocumentText } = await import("../src/lib/document-text");
+      const read = await readDocumentText(att.filename, buf);
+      if (read.text.trim()) {
+        const clipped = clip(read.text);
         prepared.text = clipped.text;
         prepared.textTruncated = clipped.textTruncated;
-      } else if (ext === ".pdf") {
-        prepared.readError = "这份 PDF 没有可提取的文字层";
+      } else {
+        prepared.readError = read.unreadReason || "这份文件读不到正文。";
       }
     } else if (mimeFromName(att.filename) || (att.mime || "").startsWith("image/")) {
       considerImage(

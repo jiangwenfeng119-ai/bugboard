@@ -145,7 +145,7 @@ async function libraryExtract(buffer: Buffer) {
     const result = await extractText(pdf, { mergePages: true });
     return usable(typeof result.text === "string" ? result.text : "");
   } finally {
-    if (typeof pdf.destroy === "function") await pdf.destroy();
+    await pdf.loadingTask.destroy();
   }
 }
 
