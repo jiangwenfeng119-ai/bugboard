@@ -163,3 +163,17 @@ export function knowledgeForAskPrompt(question: string, items: KnowledgeLite[]) 
     excerpt: entry.excerpt,
   }));
 }
+
+export function knowledgeSourceHref(
+  item: Pick<ProjectKnowledge, "source_kind" | "source_id">,
+  options: { canOpenAsk?: boolean } = {}
+) {
+  if (!item.source_id) return "";
+  if (item.source_kind === "bug" || item.source_kind === "decision") {
+    return `/bugs/${item.source_id}`;
+  }
+  if (item.source_kind === "ask_run" && options.canOpenAsk) {
+    return `/admin?tab=asks&run=${item.source_id}`;
+  }
+  return "";
+}

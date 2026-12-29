@@ -10,6 +10,7 @@ import {
   type ProjectEnvironment,
 } from "@/lib/project-environments-shared";
 import { profileField, profileHref, type ProjectProfile } from "@/lib/project-profile";
+import { isAskReadableDocument } from "@/lib/document-text-shared";
 import type { ProjectDocument } from "@/lib/project-documents";
 
 const KIND_OPTIONS: EnvironmentKind[] = ["dev", "test", "prod", "other"];
@@ -348,6 +349,7 @@ export function EnvironmentCards({
                     rel="noreferrer"
                   >
                     {doc.kind === "design" ? "设计稿" : "需求文档"} · {doc.filename}
+                    {isAskReadableDocument(doc.filename) ? " · 问答可读" : " · 问答读不到正文"}
                   </a>
                 </li>
               ))}

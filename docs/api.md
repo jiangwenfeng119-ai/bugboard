@@ -72,7 +72,8 @@ API Key 只有 `user` 和 `admin`。用户级必须至少绑定一个项目。�
 | `GET` | `/api/projects/[id]` | 能看该项目的人 | 单个项目，含 `handbook`，以及 `environments`（`id`、`name`、`kind`、`url`、`is_default`）、`knowledgeCount`、`documents` |
 | `PATCH` | `/api/projects/[id]` | 账号管理员 | 改名称、缩写、说明和项目资料。只改传入字段 |
 | `PATCH` | `/api/projects/[id]/handbook` | 账号管理员 | 改手册正文。只认 `usage`、`boundaries`、`release_notes`。传入的会 trim，全空白清空。没传入的保持原样。三个键都没有时返回「没有要保存的内容」。超限分别是「现在怎么用不能超过 8000 字」「给 Agent 的边界不能超过 4000 字」「验收与上线不能超过 4000 字」 |
-| `GET` | `/api/projects/[id]/product` | 能看该项目的人 | 产品页一次取齐的只读聚合：`project`、`profile`、`environments`、`documents`、`handbook`（`usage`、`boundaries`、`release_notes`、`decisions`、`confirmedPractices`）、`knowledge`、`featureMap`、`featureMapBody`、`codeGraph`、`askGaps`、`freshness.staleNotes`。MCP `get_project_knowledge` 与产品页共用这套数据 |
+| `GET` | `/api/projects/[id]/product` | 能看该项目的人 | 产品页一次取齐的只读聚合：`project`、`profile`、`environments`、`documents`、`handbook`（`usage`、`boundaries`、`release_notes`、`decisions`、`confirmedPractices`、`releasedPractices`）、`knowledge`、`featureMap`、`featureMapBody`、`codeGraph`、`askGaps`、`freshness.staleNotes`。MCP `get_project_knowledge` 与产品页共用这套数据 |
+| `GET` | `/api/projects/[id]/product-search` | 能看该项目的人 | 查询 `q`（去空白后最多 80 字）。`LIKE` 搜知识条目、产品决定、手写正文标题匹配或正文、报障标题、编号和正文，转义 `%` 和 `_`。设计稿和需求文档按文件名匹配；能抽出正文的还会对正文。返回 `{ q, hits }`，每类最多 20 条 |
 | `GET` | `/api/projects/[id]/knowledge` | 能看该项目的人 | 知识条目列表，查询 `category`（`concept`、`flow`、`rule`、`boundary`、`faq`、`history`）可选，`q` 可选（标题和正文大小写不敏感的 `LIKE`，转义 `%` 和 `_`）。返回 `{ knowledge, environments }`，按分类固定顺序再按 `id` 升序 |
 | `POST` | `/api/projects/[id]/knowledge` | 账号管理员（`handbook.edit`） | 新增知识条目。正文 `category`、`title`（1–120 字）、`body`（≤4000 字）、`sourceKind`（`manual`、`ask_run`、`bug`、`decision`）、`sourceId`、`sourceLabel`，或 `fromAskRunId` 从已完成的问答创建（正文取回答去掉判断行、标题取问题）。`history` 不能手选 |
 | `PATCH` | `/api/projects/[id]/knowledge/[knowledgeId]` | 账号管理员（`handbook.edit`） | 改 `category`、`title`、`body` |

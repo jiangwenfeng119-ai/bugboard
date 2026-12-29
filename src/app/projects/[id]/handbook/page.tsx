@@ -14,14 +14,16 @@ import { FreshnessBand } from "./ProductFreshness";
 import { EnvironmentCards } from "./EnvironmentCards";
 import { KnowledgeList } from "./KnowledgeList";
 import { ConfirmedPracticesList } from "./ConfirmedPracticesList";
+import { ReleasedPracticesList } from "./ReleasedPracticesList";
+import { ProductSearch } from "./ProductSearch";
 import { conclusionLabel } from "@/lib/handbook-text";
 import { hasPermission } from "@/lib/permissions";
-import { productOverview } from "@/lib/product-center";
+import { knowledgeRelatedToGraph, productOverview } from "@/lib/product-center";
 import { projectHasLogo } from "@/lib/project-logo";
 import { getProject } from "@/lib/services";
 import { requireUser } from "@/lib/session-guard";
 import { formatDateTime } from "@/lib/time";
-import { readCodeGraph } from "@/lib/code-graph-store";
+import { codeGraphMatchText, readCodeGraph } from "@/lib/code-graph-store";
 import { readFeatureMap } from "@/lib/ask-store";
 import { reportExcerpt } from "@/lib/code-graph-text";
 import { listTestHandbook } from "@/lib/test-handbook";
@@ -42,6 +44,7 @@ export default async function HandbookPage({
   const project = getProject(identity, projectId);
   const data = productOverview(identity, projectId);
   const canEdit = hasPermission(identity, "handbook.edit");
+  const canOpenAsk = hasPermission(identity, "admin.enter");
   const featureMap = readFeatureMap(identity, projectId);
   const featureMapBody = featureMap?.body || data.featureMapBody || "";
   const codeGraph = readCodeGraph(identity, projectId);
@@ -49,10 +52,20 @@ export default async function HandbookPage({
   const testHandbook = listTestHandbook(identity, projectId);
   const stepCount = testHandbook.flows.reduce((sum, flow) => sum + flow.steps.length, 0);
   const historyCount = data.knowledge.filter((item) => item.category === "history").length;
+  const relatedKnowledge = codeGraph
+    ? knowledgeRelatedToGraph(
+        data.knowledge,
+        data.knowledge.some((item) => item.file_refs.length > 0)
+          ? codeGraphMatchText(identity, projectId)
+          : codeGraph.body
+      )
+    : [];
 
   return (
     <div className="bb-handbook">
       <FreshnessBand notes={data.freshness.staleNotes} />
+
+      <ProductSearch projectId={projectId} />
 
       <ProductOverview
         projectId={projectId}
@@ -82,6 +95,7 @@ export default async function HandbookPage({
               已从手册自动迁出 {historyCount} 条历史自动条目到下方「知识条目」的「历史记录」，手写正文不再占用这些条目。
             </p>
           ) : null}
+          <div id="usage">
           <HandbookSection
             projectId={projectId}
             title="现在怎么用"
@@ -90,6 +104,7 @@ export default async function HandbookPage({
             value={data.handbook.usage}
             canEdit={canEdit}
           />
+          </div>
           <ConfirmedPracticesList
             projectId={projectId}
             practices={data.handbook.confirmedPractices}
@@ -98,8 +113,11 @@ export default async function HandbookPage({
             projectId={projectId}
             items={data.knowledge}
             canEdit={canEdit}
+            githubUrl={profile.github_url}
+            branch={profile.default_branch}
+            canOpenAsk={canOpenAsk}
           />
-          <section className="bb-card bb-section-card">
+          <section className="bb-card bb-section-card" id="decisions">
             <div className="bb-section-head">
               <SectionTitle icon={<IconStamp size={16} />}>产品决定</SectionTitle>
             </div>
@@ -130,6 +148,7 @@ export default async function HandbookPage({
               ))
             )}
           </section>
+          <div id="boundaries">
           <HandbookSection
             projectId={projectId}
             title="给 Agent 的边界"
@@ -138,6 +157,8 @@ export default async function HandbookPage({
             value={data.handbook.boundaries}
             canEdit={canEdit}
           />
+          </div>
+          <div id="release-notes">
           <HandbookSection
             projectId={projectId}
             title="验收与上线"
@@ -145,6 +166,11 @@ export default async function HandbookPage({
             field="release_notes"
             value={data.handbook.release_notes}
             canEdit={canEdit}
+          />
+          </div>
+          <ReleasedPracticesList
+            projectId={projectId}
+            practices={data.handbook.releasedPractices}
           />
         </div>
       </section>
@@ -180,6 +206,19 @@ export default async function HandbookPage({
                 ? ` · 项目代码已经是 ${codeGraph.mirrorSha.slice(0, 8)}，图谱还在上一次提交`
                 : ""}
             </p>
+            {relatedKnowledge.length > 0 ? (
+              <p className="bb-muted bb-graph-knowledge">
+                与这些知识条目相关：
+                {relatedKnowledge.map((item, index) => (
+                  <span key={item.id}>
+                    {index > 0 ? "、" : " "}
+                    <a className="bb-ask-link" href={`#knowledge-${item.id}`}>
+                      {item.title}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            ) : null}
             {codeGraph.hasHtml ? (
               <p>
                 <a

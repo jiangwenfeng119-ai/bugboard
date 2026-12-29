@@ -50,22 +50,35 @@ export function plainAskExcerpt(answer: string) {
 export function mirrorNotice(input: { updatedAt: string | null; hasRepo: boolean; now?: number }) {
   if (!input.hasRepo) return "";
   const now = input.now ?? Date.now();
-  if (!input.updatedAt) return "还没有源码镜像，问答对不上现在的代码。";
+  if (!input.updatedAt) return "还没有项目代码记录，问答对不上现在的代码。";
   const at = Date.parse(input.updatedAt);
   if (!Number.isFinite(at) || now - at < MIRROR_STALE_MS) return "";
   const day = shanghaiDateKey(input.updatedAt) || input.updatedAt.slice(0, 10);
-  return `源码镜像停在 ${day}，问答可能对不上现在的代码。`;
+  return `项目代码停在 ${day}，问答可能对不上现在的代码。`;
 }
 
-export function waitingOn(bug: {
-  status: string;
-  reporter_label: string;
-  waiting_label?: string;
-}) {
+export function waitingOn(
+  bug: {
+    status: string;
+    reporter_label: string;
+    waiting_label?: string;
+    updated_at?: string;
+  },
+  now = Date.now()
+) {
   const who = bug.waiting_label?.trim() || bug.reporter_label;
-  if (bug.status === "awaiting_confirm" || bug.status === "invalid") return `等 ${who}`;
-  if (bug.status === "needs_info") return `等 ${who} 补材料`;
-  return "";
+  let label = "";
+  if (bug.status === "awaiting_confirm" || bug.status === "invalid") label = `等 ${who}`;
+  else if (bug.status === "needs_info") label = `等 ${who} 补材料`;
+  if (!label) return "";
+  const days = waitedDays(bug.updated_at, now);
+  return days >= 1 ? `${label} · 已等 ${days} 天` : label;
+}
+
+export function waitedDays(updatedAt: string | undefined, now = Date.now()) {
+  const at = Date.parse(updatedAt || "");
+  if (!Number.isFinite(at)) return 0;
+  return Math.max(0, Math.floor((now - at) / (24 * 60 * 60 * 1000)));
 }
 
 export function latestDeclines(decisions: HandbookDecision[]) {

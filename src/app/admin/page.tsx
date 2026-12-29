@@ -26,6 +26,7 @@ import {
   reporterAnalytics,
 } from "@/lib/services";
 import { getDb } from "@/lib/db";
+import { listKnowledgeFromAskRun } from "@/lib/project-knowledge";
 import { UsersAdmin } from "./UsersAdmin";
 import { RolesAdmin } from "./RolesAdmin";
 import { ApiKeysAdmin } from "./ApiKeysAdmin";
@@ -84,6 +85,7 @@ export default async function AdminPage({
   const visibleTabs = TABS.filter((item) => tabAllowed(identity, item.id));
   const tab = tabAllowed(identity, requested) ? requested : visibleTabs[0]?.id ?? "analytics";
   const peoplePane = tab === "users" && sp.pane === "roles" ? "roles" : "users";
+  const selectedAsk = tab === "asks" && !sp.opt ? readAskAdminRecord(identity, Number(sp.run) || 0) : null;
   const projects = tab === "wake" || tab === "behavior" ? listProjects(identity) : [];
   const requestedProject = Number(sp.project);
   const wakeProject = projects.find((project) => project.id === requestedProject) ?? null;
@@ -193,7 +195,16 @@ export default async function AdminPage({
       {tab === "asks" ? (
         <AsksAdmin
           runs={listAskAdminRecords(identity).map((run) => ({ ...run, answer: "", error: "" }))}
-          selected={sp.opt ? null : readAskAdminRecord(identity, Number(sp.run) || 0)}
+          selected={selectedAsk}
+          savedKnowledge={
+            selectedAsk
+              ? listKnowledgeFromAskRun(selectedAsk.id).map((item) => ({
+                  id: item.id,
+                  projectId: item.project_id,
+                  title: item.title,
+                }))
+              : []
+          }
           optimizations={listAskOptimizations(identity)}
           selectedOptimization={sp.opt ? readAskOptimization(identity, Number(sp.opt) || 0) : null}
           queue={askOptimizeQueue(identity)}

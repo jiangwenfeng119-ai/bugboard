@@ -7587,6 +7587,37 @@ body.bb-review-open .bb-main > :not(.bb-cap-review) {
   color: var(--accent-strong);
 }
 
+.bb-practices-more {
+  margin-top: 0.65rem;
+}
+
+.bb-practices-more summary {
+  cursor: pointer;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.bb-practices-more .bb-confirmed-practices {
+  margin-top: 0.5rem;
+}
+
+.bb-product-search-hits {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.bb-product-search-hits li p {
+  margin: 0.25rem 0 0;
+}
+
+.bb-graph-knowledge {
+  margin: 0.35rem 0 0.65rem;
+}
+
 .bb-knowledge-toolbar {
   display: flex;
   flex-wrap: wrap;

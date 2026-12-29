@@ -78,7 +78,9 @@ function insertHandbook(
 async function rerunMigrations() {
   const { getDb, resetDbForTests } = await import("../src/lib/db");
   const db = getDb();
-  db.prepare("DELETE FROM meta WHERE key IN ('env_migrated_v1', 'handbook_memory_migrated_v1')").run();
+  db.prepare(
+    "DELETE FROM meta WHERE key IN ('env_migrated_v1', 'handbook_memory_migrated_v1', 'handbook_release_migrated_v1')"
+  ).run();
   resetDbForTests();
   return getDb();
 }
@@ -132,6 +134,7 @@ describe("product center API routes", () => {
     expect(productBody.knowledge).toHaveLength(1);
     expect(productBody.handbook.usage).toBe("");
     expect(productBody.handbook.confirmedPractices).toEqual([]);
+    expect(productBody.handbook.releasedPractices).toEqual([]);
     expect(productBody.freshness.staleNotes).toEqual([]);
 
     const knowledgeRoute = await import("../src/app/api/projects/[id]/knowledge/route");
@@ -320,7 +323,7 @@ describe("product center migrations", () => {
     expect(book.usage).not.toContain("## 已确认的做法");
     expect(book.boundaries).toBe(boundariesHuman);
     expect(book.boundaries).not.toContain("## 产品已经点过的");
-    expect(book.release_notes).toBe(released);
+    expect(book.release_notes).toBe("上线说明人手写的。");
     expect(book.updated_at).not.toBe("2026-11-01T00:00:00.000Z");
 
     const knowledge = next
@@ -338,7 +341,7 @@ describe("product center migrations", () => {
       actor_id: number | null;
       actor_label: string;
     }[];
-    expect(knowledge).toHaveLength(1);
+    expect(knowledge).toHaveLength(2);
     expect(knowledge[0]).toMatchObject({
       category: "history",
       title: "历史已确认的做法（1）",
@@ -350,15 +353,26 @@ describe("product center migrations", () => {
       actor_id: null,
       actor_label: "系统",
     });
+    expect(knowledge[1]).toMatchObject({
+      category: "history",
+      title: "历史已发布（1）",
+      body: "- 2026-11-30 MIG1 发过的单",
+      source_kind: "manual",
+      source_label: "从手册自动迁出",
+    });
     expect(
       (next.prepare("SELECT value FROM meta WHERE key = 'handbook_memory_migrated_v1'").get() as { value: string })
+        .value
+    ).toBeTruthy();
+    expect(
+      (next.prepare("SELECT value FROM meta WHERE key = 'handbook_release_migrated_v1'").get() as { value: string })
         .value
     ).toBeTruthy();
 
     const again = await rerunMigrations();
     expect(
       (again.prepare("SELECT COUNT(*) AS c FROM project_knowledge").get() as { c: number }).c
-    ).toBe(1);
+    ).toBe(2);
   });
 
   it("splits a long automatic block into multiple history entries", async () => {
@@ -393,7 +407,7 @@ describe("product center migrations", () => {
     insertHandbook(db, projectId, {
       usage: "手写用法。",
       boundaries: "手写边界。",
-      release_notes: "## 已发布\n- 2026-11-30 MIG3 发过的单",
+      release_notes: "手写上线说明。",
     });
     const next = await rerunMigrations();
     const book = next
@@ -402,7 +416,7 @@ describe("product center migrations", () => {
     expect(book).toEqual({
       usage: "手写用法。",
       boundaries: "手写边界。",
-      release_notes: "## 已发布\n- 2026-11-30 MIG3 发过的单",
+      release_notes: "手写上线说明。",
       updated_at: "2026-11-01T00:00:00.000Z",
     });
     expect(

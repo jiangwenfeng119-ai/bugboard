@@ -94,6 +94,25 @@ export function readCodeGraphHtml(identity: Identity, projectId: number) {
   return fs.readFileSync(abs);
 }
 
+/** 报告正文经常不点文件路径；交互图谱里通常有。反向知识列表两处都对。 */
+export function codeGraphMatchText(identity: Identity, projectId: number) {
+  if (!canAccessProject(identity, projectId)) throw new Error("无权访问该项目");
+  const row = getDb()
+    .prepare("SELECT body, html_path FROM ask_graphs WHERE project_id = ?")
+    .get(projectId) as { body: string; html_path: string } | undefined;
+  const body = String(row?.body || "").trim();
+  if (!body) return "";
+  if (!row?.html_path) return body;
+  try {
+    const abs = absoluteAttachmentPath(row.html_path);
+    if (!fs.existsSync(abs)) return body;
+    const html = fs.readFileSync(abs, "utf8");
+    return html ? `${body}\n${html}` : body;
+  } catch {
+    return body;
+  }
+}
+
 export function saveCodeGraph(
   identity: Identity,
   projectId: number,

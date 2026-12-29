@@ -3,6 +3,8 @@ import { IconCircleCheck } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
 import type { ConfirmedPractice } from "@/lib/confirmed-practices";
 
+const PREVIEW = 8;
+
 export function ConfirmedPracticesList({
   projectId,
   practices,
@@ -10,6 +12,8 @@ export function ConfirmedPracticesList({
   projectId: number;
   practices: ConfirmedPractice[];
 }) {
+  const preview = practices.slice(0, PREVIEW);
+  const rest = practices.slice(PREVIEW);
   return (
     <section className="bb-card bb-section-card">
       <div className="bb-section-head">
@@ -20,7 +24,7 @@ export function ConfirmedPracticesList({
       ) : (
         <>
           <ul className="bb-confirmed-practices">
-            {practices.map((practice) => (
+            {preview.map((practice) => (
               <li key={practice.bug_id}>
                 <Link href={`/bugs/${practice.bug_id}`} prefetch={false}>
                   {practice.line}
@@ -28,6 +32,20 @@ export function ConfirmedPracticesList({
               </li>
             ))}
           </ul>
+          {rest.length > 0 ? (
+            <details className="bb-practices-more">
+              <summary>再看 {rest.length} 条</summary>
+              <ul className="bb-confirmed-practices">
+                {rest.map((practice) => (
+                  <li key={practice.bug_id}>
+                    <Link href={`/bugs/${practice.bug_id}`} prefetch={false}>
+                      {practice.line}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
           {practices.length >= 100 ? (
             <p className="bb-muted">
               更早的已确认做法在{" "}

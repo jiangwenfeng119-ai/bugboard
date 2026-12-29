@@ -1,4 +1,5 @@
 import { markdownSection } from "./handbook-memory";
+import { waitedDays } from "./work-board";
 import type { BugStatus } from "./types";
 
 export type AgentDispatchSnap = {
@@ -19,6 +20,18 @@ const BUSY = new Set(["pending", "queued", "running"]);
 const READ_MAX = 180;
 
 export function agentBrief(input: {
+  status: BugStatus;
+  productManager?: string;
+  reporterName?: string;
+  dispatch?: AgentDispatchSnap | null;
+  updatedAt?: string;
+  now?: number;
+  events: BriefEvent[];
+}): AgentBrief {
+  return withWaitedDays(briefFor(input), input.updatedAt, input.now);
+}
+
+function briefFor(input: {
   status: BugStatus;
   productManager?: string;
   reporterName?: string;
@@ -126,6 +139,15 @@ export function agentBrief(input: {
     return { classification: "已确认", stopped: "这张单已经结束", waiting: "没有", read: "" };
   }
   return { classification: "已认可", stopped: "这张单已经结束", waiting: "没有", read: "" };
+}
+
+function withWaitedDays(brief: AgentBrief, updatedAt?: string, now?: number): AgentBrief {
+  if (!brief.waiting || brief.waiting === "没有" || brief.waiting === "没有要人做的事") {
+    return brief;
+  }
+  const days = waitedDays(updatedAt, now);
+  if (days < 1) return brief;
+  return { ...brief, waiting: `${brief.waiting} · 已等 ${days} 天` };
 }
 
 function behaviorOf(events: BriefEvent[], statuses: string[]) {

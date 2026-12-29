@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconBook, IconPlus } from "@/components/Icons";
 import { SectionTitle } from "@/components/SectionTitle";
+import { githubBlobBase } from "@/lib/ask-core";
 import {
   KNOWLEDGE_CATEGORIES,
   KNOWLEDGE_CATEGORY_LABEL,
   USER_KNOWLEDGE_CATEGORIES,
+  knowledgeSourceHref,
   type KnowledgeCategory,
   type ProjectKnowledge,
 } from "@/lib/project-knowledge-shared";
@@ -34,11 +37,17 @@ export function KnowledgeList({
   projectId,
   items,
   canEdit,
+  githubUrl = "",
+  branch = "",
+  canOpenAsk = false,
   onChanged,
 }: {
   projectId: number;
   items: ProjectKnowledge[];
   canEdit: boolean;
+  githubUrl?: string;
+  branch?: string;
+  canOpenAsk?: boolean;
   onChanged?: () => void;
 }) {
   const router = useRouter();
@@ -127,6 +136,8 @@ export function KnowledgeList({
     }
   }
 
+  const blobBase = githubBlobBase(githubUrl, branch);
+
   const editCategories = useMemo(() => {
     // 编辑历史条目时保留 history 选项；新建或其他分类只能选五类。
     if (editingId !== "new" && editingId !== null) {
@@ -137,7 +148,7 @@ export function KnowledgeList({
   }, [editingId, items]);
 
   return (
-    <section className="bb-card bb-section-card">
+    <section className="bb-card bb-section-card" id="knowledge">
       <div className="bb-section-head">
         <SectionTitle icon={<IconBook size={16} />}>知识条目</SectionTitle>
         {canEdit ? (
@@ -215,7 +226,7 @@ export function KnowledgeList({
                 />
               </li>
             ) : (
-              <li key={item.id} className="bb-knowledge-item">
+              <li key={item.id} id={`knowledge-${item.id}`} className="bb-knowledge-item">
                 <div className="bb-knowledge-head">
                   <h3>
                     <span className="bb-badge">
@@ -224,13 +235,39 @@ export function KnowledgeList({
                     {item.title}
                   </h3>
                   <span className="bb-muted">
-                    {item.source_label || "手写"}
+                    {(() => {
+                      const href = knowledgeSourceHref(item, { canOpenAsk });
+                      const label = item.source_label || "手写";
+                      return href ? (
+                        <Link className="bb-ask-link" href={href} prefetch={false}>
+                          {label}
+                        </Link>
+                      ) : (
+                        label
+                      );
+                    })()}
                   </span>
                 </div>
                 {item.body ? <p className="bb-knowledge-body">{item.body}</p> : null}
                 {item.file_refs.length > 0 ? (
                   <p className="bb-muted bb-knowledge-refs">
-                    {item.file_refs.join(" · ")}
+                    {item.file_refs.map((ref, index) => (
+                      <span key={ref}>
+                        {index > 0 ? " · " : null}
+                        {blobBase ? (
+                          <a
+                            className="bb-ask-link"
+                            href={`${blobBase}/${ref}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {ref}
+                          </a>
+                        ) : (
+                          ref
+                        )}
+                      </span>
+                    ))}
                   </p>
                 ) : null}
                 {canEdit ? (

@@ -344,7 +344,7 @@ export function asksMenuEntry(question) {
 export function clearEntryAnswer(answer) {
   const text = String(answer || "").trim();
   if (!text) return false;
-  if (!/^现在可以这样做：/m.test(text) && !/^功能地图在这个项目的「手册」页/m.test(text) && !/^代码图谱在这个项目的「手册」页/m.test(text)) {
+  if (!/^现在可以这样做：/m.test(text) && !/^功能地图在这个项目的「产品」页/m.test(text) && !/^代码图谱在这个项目的「产品」页/m.test(text)) {
     return false;
   }
   if (!/判断：已经有了\s*$/m.test(text)) return false;
@@ -787,8 +787,11 @@ export function isTransientAskFailure(text) {
   const raw = String(text || "").trim();
   if (!raw) return false;
   if (raw === "fetch failed" || raw === "回答超时") return true;
-  if (/\[unavailable\].*(ETIMEDOUT|timeout)/i.test(raw)) return true;
-  if (/^Error:\s*\[unavailable\]/i.test(raw)) return true;
+  // Cursor/Connect RPC 的瞬时传输错误，例如 "Error: RetriableError: [unavailable] HTTP 503"、
+  // "RetriableError: [unavailable] PING timed out"、"RetriableError: Connection stalled"。
+  if (/^(?:Error:\s*)?RetriableError:/im.test(raw)) return true;
+  if (/^Error:\s*(?:RetriableError:\s*)?\[unavailable\]/im.test(raw)) return true;
+  if (/\[unavailable\].*(ETIMEDOUT|timeout|stalled|HTTP\s+(?:502|503|504))/i.test(raw)) return true;
   return /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|Headers Timeout|TimeoutError|UND_ERR_|network/i.test(raw);
 }
 
@@ -1046,14 +1049,14 @@ function draftAskAnswerRaw({ question, documents, hits, excerpts, featureMap, gr
   const focusNames = existenceFocusNames(question);
   const asked = String(question || "").trim().slice(0, 80) || "这个问题";
   if (/功能地图/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
-    return ["功能地图在这个项目的「手册」页。", "判断：已经有了"].join("\n");
+    return ["功能地图在这个项目的「产品」页。", "判断：已经有了"].join("\n");
   }
   if (asksCapability(question) && !asksForNewCapability(question)) {
     const fromHits = capabilityAnswerFromHits(question, hits);
     if (fromHits) return fromHits;
   }
   if (/代码图谱/.test(asked) && /哪里|在哪|哪儿|位置|怎么找|怎么看/.test(asked)) {
-    return ["代码图谱在这个项目的「手册」页，功能地图下面。", "判断：已经有了"].join("\n");
+    return ["代码图谱在这个项目的「产品」页，功能地图下面。", "判断：已经有了"].join("\n");
   }
   const files = (Array.isArray(graphFiles) ? graphFiles : [])
     .map((file) => String(file || "").trim())

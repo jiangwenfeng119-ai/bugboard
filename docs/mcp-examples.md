@@ -64,7 +64,7 @@ cp .cursor/mcp.json.example .cursor/mcp.json
 | 工具 | QA | Fixer |
 |------|:--:|:-----:|
 | `list_projects`（含 `handbook`、`environments`、`knowledgeCount`） | ✓ | ✓ |
-| `get_project_knowledge`（只读：知识条目加手册四节与产品决定） | ✓ | ✓ |
+| `get_project_knowledge`（只读：知识条目加手册四节、产品决定、已确认做法和已发布） | ✓ | ✓ |
 | `get_project_stats` | ✓ | ✓ |
 | `list_bugs` / `get_bug` | ✓ | ✓ |
 | `create_bug` | ✓ | ✓ |

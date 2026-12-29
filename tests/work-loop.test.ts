@@ -115,24 +115,27 @@ describe("work loop", () => {
     expect(practices[0].line).toContain("点保存之后列表里能看到这条");
   });
 
-  it("writes a successful release into 验收与上线 and skips a failed one", async () => {
+  it("lists a successful release as 已发布 and skips a failed one", async () => {
     const { services, admin, qa, project } = await setup();
     const handbook = await import("../src/lib/handbook");
     const release = await import("../src/lib/release");
+    const { listReleasedPractices } = await import("../src/lib/released-practices");
     const shipped = readyBug(services, admin, qa, project.id, "会发布");
     release.markReleased(admin, project.id, { trigger: "manual", result: "failed", detail: "构建失败" });
     expect(handbook.getHandbook(project.id).release_notes).toBe("");
+    expect(listReleasedPractices(project.id)).toEqual([]);
     expect(services.getBug(admin, shipped.id).status).toBe("ready_to_release");
 
     release.markReleased(admin, project.id, { trigger: "manual" });
-    const notes = handbook.getHandbook(project.id).release_notes;
-    expect(notes).toContain("## 已发布");
-    expect(notes).toContain(shipped.public_id);
-    expect(notes).toContain("会发布");
+    expect(handbook.getHandbook(project.id).release_notes).toBe("");
+    const practices = listReleasedPractices(project.id);
+    expect(practices).toHaveLength(1);
+    expect(practices[0].public_id).toBe(shipped.public_id);
+    expect(practices[0].title).toBe("会发布");
     expect(services.getBug(admin, shipped.id).status).toBe("awaiting_confirm");
 
     release.markReleased(admin, project.id, { trigger: "manual" });
-    expect(handbook.getHandbook(project.id).release_notes).toBe(notes);
+    expect(listReleasedPractices(project.id)).toHaveLength(1);
   });
 
   it("still records a release when the project does not advance bug status", async () => {
@@ -149,7 +152,9 @@ describe("work loop", () => {
     const bug = readyBug(services, admin, qa, project.id, "只记账的发布");
     release.markReleased(admin, project.id, { trigger: "manual" });
     expect(services.getBug(admin, bug.id).status).toBe("ready_to_release");
-    expect(handbook.getHandbook(project.id).release_notes).toContain(bug.public_id);
+    expect(handbook.getHandbook(project.id).release_notes).toBe("");
+    const { listReleasedPractices } = await import("../src/lib/released-practices");
+    expect(listReleasedPractices(project.id).map((row) => row.public_id)).toContain(bug.public_id);
   });
 
   it("opens a project onto fix, product, already-exists, and declined lanes", async () => {

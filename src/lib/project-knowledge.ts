@@ -376,6 +376,17 @@ export function deleteKnowledge(
   return listKnowledge({ projectId });
 }
 
+export function listKnowledgeFromAskRun(runId: number) {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, project_id, title FROM project_knowledge
+       WHERE source_kind = 'ask_run' AND source_id = ?
+       ORDER BY id`
+    )
+    .all(runId) as { id: number; project_id: number; title: string }[];
+  return rows;
+}
+
 export function knowledgeLiteByProject(projectId: number): KnowledgeLite[] {
   const rows = getDb()
     .prepare(

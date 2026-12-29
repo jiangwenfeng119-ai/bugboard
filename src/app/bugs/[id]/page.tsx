@@ -1,5 +1,4 @@
 import fs from "fs";
-import path from "path";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -58,7 +57,7 @@ import {
   parseBugReturnSource,
 } from "@/lib/bug-return";
 import { absoluteAttachmentPath } from "@/lib/uploads";
-import { extractDocx } from "../../../../mcp/docx";
+import { extractDocumentText } from "@/lib/document-text";
 import type { AttachmentRow, BugRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -97,14 +96,11 @@ function attachmentLabel(file: { filename: string; mime: string }, kind: MediaKi
 
 const PREVIEW_CHARS = 4000;
 
-function attachmentPreview(file: AttachmentRow) {
-  const ext = path.extname(file.filename).toLowerCase();
-  if (ext !== ".docx" && ext !== ".txt" && ext !== ".md") return null;
+async function attachmentPreview(file: AttachmentRow) {
   if (file.size > 2_000_000) return null;
   try {
     const buf = fs.readFileSync(absoluteAttachmentPath(file.storage_path));
-    const text = ext === ".docx" ? extractDocx(buf).text : buf.toString("utf8");
-    const trimmed = text.trim();
+    const trimmed = await extractDocumentText(file.filename, buf);
     if (!trimmed) return null;
     return {
       text: trimmed.slice(0, PREVIEW_CHARS),
@@ -126,7 +122,7 @@ function numberedLabel(file: AttachmentRow, files: AttachmentRow[]) {
   return `${base} ${same.findIndex((item) => item.id === file.id) + 1}`;
 }
 
-function AttachmentItem({
+async function AttachmentItem({
   file,
   files,
   presentation = "thumb",
@@ -138,7 +134,7 @@ function AttachmentItem({
   const kind = mediaKind(file);
   const href = `/api/attachments/${file.id}`;
   const label = numberedLabel(file, files);
-  const preview = kind === "file" ? attachmentPreview(file) : null;
+  const preview = kind === "file" ? await attachmentPreview(file) : null;
   const kb = Math.max(1, Math.round(file.size / 1024));
   if (kind === "image" && presentation === "plate") {
     const alt = hashedName(file.filename) ? label : file.filename;
@@ -282,6 +278,7 @@ export default async function BugDetailPage({
     dispatch: dispatchLatest
       ? { status: dispatchLatest.status, detail: dispatchLatest.detail }
       : null,
+    updatedAt: bug.updated_at,
     events,
   });
   const acceptance =

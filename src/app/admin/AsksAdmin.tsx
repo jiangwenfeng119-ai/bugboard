@@ -22,12 +22,14 @@ const OPT_STATUS: Record<string, string> = {
 export function AsksAdmin({
   runs,
   selected,
+  savedKnowledge = [],
   optimizations,
   selectedOptimization,
   queue,
 }: {
   runs: AskAdminRecord[];
   selected: AskAdminRecord | null;
+  savedKnowledge?: { id: number; projectId: number; title: string }[];
   optimizations: AskOptimizationRow[];
   selectedOptimization: AskOptimizationRow | null;
   queue: { ready: number; busy: boolean };
@@ -138,6 +140,22 @@ export function AsksAdmin({
           <pre className="bb-ask-record">{selected.question}</pre>
           <h3>答</h3>
           <pre className="bb-ask-record">{selected.answer || selected.error || "还没有回答"}</pre>
+          {savedKnowledge.length > 0 ? (
+            <p className="bb-muted">
+              已被存为知识：
+              {savedKnowledge.map((item, index) => (
+                <span key={item.id}>
+                  {index > 0 ? "、" : " "}
+                  <Link
+                    className="bb-ask-link"
+                    href={`/projects/${item.projectId}/handbook#knowledge-${item.id}`}
+                  >
+                    {item.title}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          ) : null}
           {error ? <p className="bb-error">{error}</p> : null}
           <div className="bb-ask-admin-actions">
             <button

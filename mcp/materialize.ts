@@ -2,6 +2,8 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { extractDocx } from "./docx";
+import { extractPdf } from "./pdf";
+import { extractXlsx } from "./xlsx";
 
 export const TEXT_LIMIT = 30_000;
 export const INLINE_IMAGE_BYTES = 1_500_000;
@@ -128,6 +130,13 @@ async function prepareOne(
       const clipped = clip(buf.toString("utf8"));
       prepared.text = clipped.text;
       prepared.textTruncated = clipped.textTruncated;
+    } else if (ext === ".pdf" || ext === ".xlsx") {
+      const extracted = ext === ".pdf" ? (await extractPdf(buf)).text : extractXlsx(buf).text;
+      if (extracted.trim()) {
+        const clipped = clip(extracted);
+        prepared.text = clipped.text;
+        prepared.textTruncated = clipped.textTruncated;
+      }
     } else if (mimeFromName(att.filename) || (att.mime || "").startsWith("image/")) {
       considerImage(
         images,

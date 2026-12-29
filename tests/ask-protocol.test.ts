@@ -136,8 +136,13 @@ describe("ask protocol", () => {
   it("turns fetch failures into a short retry hint and keeps agent PATH usable", () => {
     expect(isTransientAskFailure("fetch failed")).toBe(true);
     expect(isTransientAskFailure("Error: [unavailable] read ETIMEDOUT")).toBe(true);
+    expect(isTransientAskFailure("Error: RetriableError: [unavailable] HTTP 503")).toBe(true);
+    expect(isTransientAskFailure("RetriableError: [unavailable] PING timed out")).toBe(true);
+    expect(isTransientAskFailure("RetriableError: Connection stalled")).toBe(true);
+    expect(isTransientAskFailure("接口失败时返回 HTTP 503，页面提示稍后重试。\n判断：已经有了")).toBe(false);
     expect(explainAskFailure("fetch failed")).toMatch(/稍后再问一次/);
     expect(explainAskFailure("Error: [unavailable] read ETIMEDOUT")).toMatch(/先直接写报障/);
+    expect(explainAskFailure("Error: RetriableError: [unavailable] HTTP 503")).toMatch(/先直接写报障/);
     expect(explainAskFailure("项目缩写无效")).toBe("项目缩写无效");
     const env = askEnv({ PATH: "/usr/bin:/bin", HOME: "/Users/demo", BUGBOARD_X: "1" });
     expect(env.BUGBOARD_X).toBeUndefined();
@@ -636,7 +641,7 @@ describe("ask protocol", () => {
     expect(fromMap).toContain("侧边栏「会员积分」（/points）");
     expect(
       draftAskAnswer({ question: "功能地图在哪里", documents: "", hits: [] })
-    ).toContain("「手册」页");
+    ).toContain("「产品」页");
   });
 
   it("answers whether an option exists instead of asking the reporter to file first", () => {

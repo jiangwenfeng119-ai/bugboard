@@ -212,7 +212,7 @@ describe("ask core", () => {
       featureMap: "手册：/manual，src/app/manual/page.tsx",
     });
     expect(prompt).toContain("src/app/manual/page.tsx");
-    expect(prompt).toContain("「手册」页");
+    expect(prompt).toContain("「产品」页");
     expect(prompt).toContain("直接查当前工作区里的现有代码作答");
     expect(prompt).toContain("当前还没有生成");
     const withGraph = buildAskPrompt({
@@ -234,7 +234,7 @@ describe("ask core", () => {
       notes: "",
       question: "功能地图在哪",
     });
-    expect(missing).toContain("「手册」页，当前还没有整理好");
+    expect(missing).toContain("「产品」页，当前还没有整理好");
   });
 
   it("leaves the ask prompt unchanged until a handbook section or decision exists", () => {
@@ -258,8 +258,8 @@ describe("ask core", () => {
     ).toBe(plain);
     expect(plain).not.toContain("判断：已经决定不做");
     const withUsage = buildAskPrompt({ ...base, usage: "积分在「我的」" });
-    expect(withUsage).toContain("项目手册「现在怎么用」（功能入口以此为准）：\n积分在「我的」");
-    expect(withUsage).toContain("功能入口可参考手册「现在怎么用」");
+    expect(withUsage).toContain("产品页「现在怎么用」（功能入口以此为准）：\n积分在「我的」");
+    expect(withUsage).toContain("功能入口可参考产品页「现在怎么用」");
     expect(withUsage).toContain("当前还没有整理好");
   });
 
@@ -329,7 +329,7 @@ describe("ask core", () => {
     expect(prompt).toContain(note.slice(0, 200));
     expect(prompt).not.toContain(note);
     expect(prompt).toContain("判断：已经决定不做");
-    expect(prompt).toContain("更早的决定在项目「手册」页。");
+    expect(prompt).toContain("更早的决定在项目「产品」页。");
     expect(prompt).not.toContain("旧决定29");
   });
 
@@ -374,6 +374,16 @@ describe("ask core", () => {
     });
     expect(failed.error).toMatch(/代码机或模型暂时连不上/);
     expect(failed.error).not.toMatch(/ETIMEDOUT/);
+    expect(explainAskFailure("Error: RetriableError: [unavailable] HTTP 503")).toMatch(
+      /代码机或模型暂时连不上/
+    );
+    const failed503 = applyAskCallback(emptyAskView(), {
+      seq: 1,
+      kind: "failed",
+      text: "Error: RetriableError: [unavailable] HTTP 503",
+    });
+    expect(failed503.error).toMatch(/代码机或模型暂时连不上/);
+    expect(failed503.error).not.toMatch(/Retriable|503/);
   });
 
   it("turns a source path into a link on the project branch", () => {

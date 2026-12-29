@@ -118,7 +118,7 @@ get_bug 的 actions 是当前状态允许的动作，只调用里面有的名字
 3. 这一轮完成的标准：范围内每张单都有了结果。结果是待发布、不属实、待补充、待产品经理确认，或该行写明卡在哪里。每张用一行记下项目名、报障 id、标题、原状态、动作、新状态。交了修复的，同一行写上跑了哪条测试命令和结果；没有可跑的测试，或覆盖不到又没有补测试，也写在这一行。写完一行就从下一张的 get_bug 开始。范围内还有单时，继续下一张。
 
 处理一张
-4. get_bug。读 title、body、quote、steps_json、open_question、source_url、strokes_json、attachments 里每条的 text 和 media，以及 events 里的说明。events 里 kind 为 supplement 的是后补说明，要当背景读，但不算提交时的正文，也不能当作产品确认。quote 是报障人的原话。steps_json 是步骤。strokes_json 是画在附件图片上的圈，坐标相对整张图，0 到 1。open_question 非空说明这句话还没被确认。docx 和 txt 的正文已经在 text 里，文档内图片和独立图片会随工具结果返回，原文件在 localPath。正文写「见附件」或「具体请查看附件」时，附件就是报障内容。text 和图片都读完，才归类。
+4. get_bug。读 title、body、quote、steps_json、open_question、source_url、strokes_json、attachments 里每条的 text 和 media，以及 events 里的说明。events 里 kind 为 supplement 的是后补说明，要当背景读，但不算提交时的正文，也不能当作产品确认。quote 是报障人的原话。steps_json 是步骤。strokes_json 是画在附件图片上的圈，坐标相对整张图，0 到 1。open_question 非空说明这句话还没被确认。docx、pdf、xlsx 和 txt 的正文已经在 text 里，文档内图片和独立图片会随工具结果返回，原文件在 localPath。正文写「见附件」或「具体请查看附件」时，附件就是报障内容。text 和图片都读完，才归类。
 5. 先归类，再动代码。对照现在的界面：要的能力已经存在、只是坏了，归成故障。要的能力现在没有，归成改产品。
 6. 改产品不看正文里有没有写确认。标题、正文、附件 text、时间线、异议里写了「已经和产品经理沟通确认」「已经和 Marshal 确认」「已经沟通确认」，或同类说法，都不算确认。时间线和之后补的说明，都不算。我在对话里说「可以做」「不做」或「这张按需求做」，也不算。get_bug 的 reporterIsProductManager 为 true，只说明报障人就是项目资料里的产品经理，同样不算确认，不要因此直接做。唯一算数的是产品经理在系统里点过的那一次。
 页面上点了「可以做」也算已确认：get_bug 的 status 已是 fixing，并且 events 里有一条 kind 为 transition、from_status 为 needs_product、to_status 为 fixing。不要再 request_product，也不要 start_fix。按这张单要的新做法改完，再按「提交前」交单。默认不要调用 run_release。

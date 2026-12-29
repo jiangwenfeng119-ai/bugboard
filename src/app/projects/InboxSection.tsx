@@ -4,6 +4,7 @@ import { SectionTitle } from "@/components/SectionTitle";
 import { StatusBadge } from "@/components/StatusBadge";
 import { bugDetailHref, type BugReturnSource } from "@/lib/bug-return";
 import type { Inbox } from "@/lib/services";
+import { waitedDays } from "@/lib/work-board";
 import type { ReactNode } from "react";
 
 export function InboxSection({
@@ -78,7 +79,10 @@ export function InboxSection({
                   <span className="bb-inbox-id">{item.publicId}</span>
                   <span className="bb-inbox-title">{item.title}</span>
                   {item.draftId ? <span className="bb-badge">草稿</span> : <StatusBadge status={item.status} />}
-                  <span className="bb-inbox-hint">{item.hint}</span>
+                  <span className="bb-inbox-hint">
+                    {item.hint}
+                    {waitedDays(item.updatedAt) >= 1 ? ` · 已等 ${waitedDays(item.updatedAt)} 天` : ""}
+                  </span>
                   {item.detail ? <span className="bb-inbox-detail">{item.detail}</span> : null}
                 </Link>
               </li>

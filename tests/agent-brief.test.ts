@@ -100,6 +100,14 @@ describe("agent brief", () => {
     });
     expect(confirm.waiting).toBe("lucy.lu");
     expect(confirm.stopped).toContain("lucy.lu");
+    const waited = agentBrief({
+      status: "awaiting_confirm",
+      reporterName: "lucy.lu",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      now: Date.parse("2026-12-13T00:00:00.000Z"),
+      events: [{ to_status: "ready_to_release", note: fixNote }],
+    });
+    expect(waited.waiting).toBe("lucy.lu · 已等 12 天");
     const invalid = agentBrief({
       status: "invalid",
       reporterName: "lucy.lu",

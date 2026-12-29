@@ -32,6 +32,8 @@ import { getProject } from "./services";
 import type { Identity } from "./types";
 import { codeGraphExcerpt } from "./code-graph-store";
 import { listConfirmedPractices } from "./confirmed-practices";
+import { listReleasedPractices } from "./released-practices";
+import { canExtractDocument, extractDocumentText } from "./document-text";
 import { listEnvironments } from "./project-environments";
 import { knowledgeLiteByProject } from "./project-knowledge";
 import { absoluteAttachmentPath } from "./uploads";
@@ -423,7 +425,7 @@ export async function startAsk(
     notes: project.agent_notes,
     question,
     openBugs: openBugLines(projectId),
-    documents: projectDocumentExcerpt(projectId),
+    documents: await projectDocumentExcerpt(projectId),
     featureMap: featureMapExcerpt(projectId),
     codeGraph: codeGraphExcerpt(projectId),
     draft: input.draft,
@@ -433,6 +435,7 @@ export async function startAsk(
     decisions: handbook.decisions,
     environments: listEnvironments(projectId),
     confirmedPractices: listConfirmedPractices(projectId, 100),
+    releasedPractices: listReleasedPractices(projectId, 100),
     knowledge: knowledgeLiteByProject(projectId),
   });
   const taken = takeAskImages([
@@ -513,19 +516,21 @@ function openBugLines(projectId: number) {
     .all(projectId) as { publicId: string; title: string }[];
 }
 
-function projectDocumentExcerpt(projectId: number) {
+export async function projectDocumentExcerpt(projectId: number) {
   const rows = getDb()
     .prepare("SELECT filename, mime, storage_path FROM project_documents WHERE project_id = ? ORDER BY id")
     .all(projectId) as { filename: string; mime: string; storage_path: string }[];
-  const files = rows.flatMap((row) => {
-    if (!/\.(md|txt)$/i.test(row.filename) && !row.mime.startsWith("text/")) return [];
+  const files: { filename: string; text: string }[] = [];
+  for (const row of rows) {
     try {
-      const text = fs.readFileSync(absoluteAttachmentPath(row.storage_path), "utf8");
-      return [{ filename: row.filename, text }];
+      const pathName = absoluteAttachmentPath(row.storage_path);
+      if (!canExtractDocument(row.filename, row.mime)) continue;
+      const text = await extractDocumentText(row.filename, fs.readFileSync(pathName));
+      if (text) files.push({ filename: row.filename, text });
     } catch {
-      return [];
+      continue;
     }
-  });
+  }
   return documentExcerpt(files);
 }
 

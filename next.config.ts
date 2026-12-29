@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
     "/changelog": ["./CHANGELOG.md"],
   },
   poweredByHeader: false,
-  serverExternalPackages: ["better-sqlite3"],
+  serverExternalPackages: ["better-sqlite3", "unpdf"],
   // README 用 127.0.0.1 打开本地开发。Next 默认只放行 localhost，否则页面脚本被拦住，登录不会提交。
   allowedDevOrigins: ["127.0.0.1"],
   async headers() {

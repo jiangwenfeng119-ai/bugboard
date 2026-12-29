@@ -2142,6 +2142,7 @@ export type InboxItem = {
   priority: Priority;
   status: InboxKind;
   hint: string;
+  updatedAt?: string;
   /** 待确认时的重测说明，一行。 */
   detail?: string;
   /** 未提交的新建报障。点进去打开工作页上的这份草稿，不是报障详情。 */
@@ -2359,6 +2360,7 @@ function buildInbox(identity: Identity, excludeStatuses: readonly InboxKind[] = 
           priority: draft.priority,
           status: "pending" as const,
           hint: draft.hint,
+          updatedAt: draft.updatedAt,
           draftId: draft.id,
         })),
         ...shown.map((row) => ({
@@ -2367,6 +2369,7 @@ function buildInbox(identity: Identity, excludeStatuses: readonly InboxKind[] = 
           title: row.title,
           priority: row.priority,
           status: row.status,
+          updatedAt: row.updated_at,
           hint:
             row.status === "needs_product" && !adminIds.has(row.project_id)
               ? "等你看过"
@@ -2484,6 +2487,7 @@ function inboxFromPersonal(
         priority: row.priority,
         status: row.status,
         hint: INBOX_HINT[row.status],
+        updatedAt: row.updated_at,
         detail: notes.get(row.id) || undefined,
       })),
     });

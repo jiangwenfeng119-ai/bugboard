@@ -464,6 +464,62 @@ describe("ask runner", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it("falls back to the table answer when the agent reports HTTP 503 as a retriable error", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
+    const events: { kind?: string; text?: string }[] = [];
+    const child = new EventEmitter() as EventEmitter & {
+      stdout: EventEmitter;
+      stderr: EventEmitter;
+      kill: (signal?: string) => void;
+    };
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => child.emit("close", 0);
+    const git = (_cwd: string, cmd: string[]) => {
+      if (cmd[0] === "rev-parse" && cmd[1] === "HEAD") return gitOk("abc1234\n");
+      return gitOk();
+    };
+    const result = await executeAsk(
+      {
+        ...askConfig(root),
+        bugboardUrl: "http://127.0.0.1:3080",
+        secrets: ["whsec_test"],
+        callbackSecret: "whsec_test",
+      },
+      {
+        runId: 26,
+        callbackUrl: "http://127.0.0.1:3080/api/ask/callback",
+        prompt: "<question>\n按钮没反应\n</question>",
+        project: { code: "EMH", githubUrl: "https://github.com/acme/emh", defaultBranch: "release/1.0" },
+      },
+      {
+        git,
+        post: async (_url: string, body: string) => {
+          events.push(JSON.parse(body));
+          return { status: 200, json: { skip: false } };
+        },
+        spawnAgent: () => {
+          setImmediate(() => {
+            child.stderr.emit("data", "Error: RetriableError: [unavailable] HTTP 503\n");
+            child.stdout.emit(
+              "data",
+              `${JSON.stringify({ type: "result", result: "Error: RetriableError: [unavailable] HTTP 503" })}\n`
+            );
+            child.emit("close", 0);
+          });
+          return child;
+        },
+      }
+    );
+    expect(result).toMatchObject({ sha: "abc1234" });
+    const done = events.find((event) => event.kind === "done");
+    expect(done?.text).toContain("这是现有功能坏了");
+    expect(done?.text).toContain("判断：建议报障");
+    expect(done?.text).not.toMatch(/RetriableError|HTTP 503/);
+    expect(events.some((event) => event.kind === "failed")).toBe(false);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it("retries a flaky callback and then falls back instead of showing fetch failed", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ask-root-"));
     const events: { kind?: string; text?: string }[] = [];

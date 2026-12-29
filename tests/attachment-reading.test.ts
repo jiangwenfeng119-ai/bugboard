@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ADMIN_AGENT_PROMPT, USER_AGENT_PROMPT } from "../src/lib/agent-prompts";
 import { extractDocx } from "../mcp/docx";
 import { enrichBugDetail } from "../mcp/materialize";
+import { samplePdf } from "./pdf-fixture";
 
 function zip(
   entries: { name: string; data: Buffer; deflate?: boolean }[]
@@ -145,6 +146,31 @@ describe("enrichBugDetail", () => {
     });
     expect(again.detail.attachments[0].text).toContain("问题1");
     expect(downloads).toBe(2);
+  });
+
+  it("puts pdf text on the bug the agent already reads", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-att-pdf-"));
+    const pdf = samplePdf("Need lives in the PDF");
+    const { detail } = await enrichBugDetail(
+      {
+        bug: { id: 11, body: "具体请查看附件" },
+        attachments: [
+          {
+            id: 5,
+            filename: "需求.pdf",
+            mime: "application/pdf",
+            size: pdf.length,
+            storage_path: "bug/11/need.pdf",
+          },
+        ],
+        events: [],
+      },
+      {
+        root,
+        download: async () => pdf,
+      }
+    );
+    expect(detail.attachments[0].text).toContain("Need lives in the PDF");
   });
 
   it("keeps the bug readable when an attachment cannot be downloaded", async () => {

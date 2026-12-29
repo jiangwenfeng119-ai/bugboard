@@ -6,6 +6,7 @@ import {
 } from "./behavior-shared";
 import { PROFILE_FIELDS } from "./project-profile";
 import { stripHandbookSection } from "./handbook-memory";
+import { refreshStoredProductCopy } from "./product-copy";
 import { allocateProjectCode, nextPublicId } from "./ticket-id";
 
 let _db: Database.Database | null = null;
@@ -473,6 +474,78 @@ function ensureProductCenterSchema(db: Database.Database) {
         }
       }
       setMeta("handbook_memory_migrated_v1");
+    });
+    migrate();
+  }
+
+  if (!hasMeta("handbook_release_migrated_v1")) {
+    const migrate = db.transaction(() => {
+      const rows = db
+        .prepare("SELECT project_id, release_notes FROM project_handbooks ORDER BY project_id")
+        .all() as { project_id: number; release_notes: string }[];
+      const insertKnowledge = db.prepare(
+        `INSERT INTO project_knowledge (
+           project_id, category, title, body, source_kind, source_id, source_label,
+           file_refs, actor_type, actor_id, actor_label, created_at, updated_at
+         ) VALUES (?, 'history', ?, ?, 'manual', NULL, '从手册自动迁出', '[]', NULL, NULL, '系统', ?, ?)`
+      );
+      const updateBook = db.prepare(
+        `UPDATE project_handbooks SET release_notes = ?, updated_at = ?
+         WHERE project_id = ?`
+      );
+      const t = nowIso();
+      for (const row of rows) {
+        const released = stripHandbookSection(row.release_notes, "## 已发布");
+        if (released.section) {
+          const lines = released.section.split("\n").filter(Boolean);
+          const chunks: string[] = [];
+          let current = "";
+          for (const line of lines) {
+            const body = line.length > 3500 ? line.slice(0, 3500) : line;
+            const candidate = current ? `${current}\n${body}` : body;
+            if (candidate.length > 3500) {
+              if (current) chunks.push(current);
+              current = body;
+            } else {
+              current = candidate;
+            }
+            if (body.length === 3500) {
+              chunks.push(current);
+              current = "";
+            }
+          }
+          if (current) chunks.push(current);
+          chunks.forEach((chunk, index) => {
+            insertKnowledge.run(
+              row.project_id,
+              `历史已发布（${index + 1}）`,
+              chunk,
+              t,
+              t
+            );
+          });
+        }
+        if (released.body !== row.release_notes.trim()) {
+          updateBook.run(released.body, t, row.project_id);
+        }
+      }
+      setMeta("handbook_release_migrated_v1");
+    });
+    migrate();
+  }
+
+  if (!hasMeta("product_copy_migrated_v1")) {
+    const migrate = db.transaction(() => {
+      refreshStoredProductCopy(db, nowIso());
+      setMeta("product_copy_migrated_v1");
+    });
+    migrate();
+  }
+
+  if (!hasMeta("product_copy_migrated_v2")) {
+    const migrate = db.transaction(() => {
+      refreshStoredProductCopy(db, nowIso());
+      setMeta("product_copy_migrated_v2");
     });
     migrate();
   }

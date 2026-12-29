@@ -28,6 +28,16 @@ describe("work board grouping", () => {
   it("names who is waiting and keeps a week-old invalid apart", () => {
     expect(waitingOn({ status: "awaiting_confirm", reporter_label: "lucy.lu" })).toBe("等 lucy.lu");
     expect(waitingOn({ status: "needs_info", reporter_label: "lucy.lu" })).toBe("等 lucy.lu 补材料");
+    expect(
+      waitingOn(
+        {
+          status: "awaiting_confirm",
+          reporter_label: "lucy.lu",
+          updated_at: "2026-12-01T00:00:00.000Z",
+        },
+        Date.parse("2026-12-13T00:00:00.000Z")
+      )
+    ).toBe("等 lucy.lu · 已等 12 天");
     const now = Date.parse("2026-12-07T04:00:00.000Z");
     const split = splitInvalidByAge(
       [
@@ -48,7 +58,7 @@ describe("work board grouping", () => {
         updatedAt: "2026-11-22T18:27:00.000Z",
         now: Date.parse("2026-12-07T04:00:00.000Z"),
       })
-    ).toContain("2026-11-23");
+    ).toContain("项目代码停在 2026-11-23");
     expect(
       mirrorNotice({
         hasRepo: true,

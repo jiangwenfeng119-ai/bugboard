@@ -46,7 +46,7 @@ export function formatDecisionPrompt(
     }),
   ];
   if (decisions.length > HANDBOOK_DECISION_PROMPT_LIMIT) {
-    lines.push("更早的决定在项目「手册」页。");
+    lines.push("更早的决定在项目「产品」页。");
   }
   return lines.join("\n");
 }
@@ -61,10 +61,10 @@ export function handbookAskSections(input: {
   const boundaries = (input.boundaries || "").trim();
   const releaseNotes = (input.releaseNotes || "").trim();
   const sections: string[] = [];
-  if (usage) sections.push(`项目手册「现在怎么用」（功能入口以此为准）：\n${usage}`);
-  if (boundaries) sections.push(`项目手册「给 Agent 的边界」：\n${boundaries}`);
+  if (usage) sections.push(`产品页「现在怎么用」（功能入口以此为准）：\n${usage}`);
+  if (boundaries) sections.push(`产品页「给 Agent 的边界」：\n${boundaries}`);
   const decisions = formatDecisionPrompt(input.decisions || []);
   if (decisions) sections.push(decisions);
-  if (releaseNotes) sections.push(`项目手册「验收与上线」：\n${releaseNotes}`);
+  if (releaseNotes) sections.push(`产品页「验收与上线」：\n${releaseNotes}`);
   return sections;
 }
